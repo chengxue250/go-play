@@ -2,7 +2,32 @@
 
 This project is pre-configured as a native **Capacitor iOS App** using **Swift Package Manager (SPM)** — no CocoaPods required, 100% offline-capable (including local KataGo `b10c128` ONNX + WASM/WebGPU runtime inside the app bundle), with native iOS Haptics, StatusBar, Splash Screen, Safe Area insets, and Tap-to-Confirm anti-misclick support.
 
-## Prerequisites
+## Option A: Cloud Build via GitHub Actions (Zero Local Xcode Required!)
+
+Every push to the `en` branch automatically runs **`.github/workflows/ios-build.yml`** on GitHub's cloud Apple Silicon Mac (`macos-latest`) with Xcode pre-installed:
+- Runs all 17 unit tests + `npm run build:ios` (offline KataGo + WASM sync)
+- Resolves Swift Package Manager plugins (`@capacitor/haptics`, `@capacitor/status-bar`, `@capacitor/splash-screen`)
+- Compiles the real iOS Release `.app` bundle and uploads **`KidsGoAdventure-iOS-Simulator.zip`** as an artifact
+
+### One-Click Cloud Upload to TestFlight / App Store Connect
+
+When you are ready to publish to TestFlight & App Store without installing Xcode locally, add these **GitHub Repository Secrets** (`Settings → Secrets and variables → Actions`):
+
+| Secret Name | Where to Get It |
+|---|---|
+| `APPLE_TEAM_ID` | Apple Developer Portal → Membership → Team ID (10 characters) |
+| `APPLE_DIST_CERT_P12_BASE64` | Base64 of your Apple Distribution `.p12` certificate (`base64 -i dist.p12 \| pbcopy`) |
+| `APPLE_DIST_CERT_PASSWORD` | Password set when exporting `dist.p12` |
+| `APPLE_PROVISIONING_PROFILE_BASE64` | Base64 of App Store Distribution `.mobileprovision` for `work.danielsgarden.kidsgo` |
+| `APP_STORE_CONNECT_KEY_ID` | App Store Connect → Users & Access → Integrations → App Store Connect API |
+| `APP_STORE_CONNECT_ISSUER_ID` | Same App Store Connect API page (Issuer ID UUID) |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | Full contents of the downloaded `AuthKey_XXXXXX.p8` file |
+
+Then open GitHub → **Actions → Build iOS App (Cloud macOS) → Run workflow** (Branch: `en`, check **`release_testflight: true`**) to archive, sign, and upload directly to TestFlight!
+
+---
+
+## Option B: Local Build in Xcode (Requires ~40 GB Free Disk Space)
 
 1. **Install Xcode** from the Mac App Store (free) and launch it once to accept the license and install the iOS platform runtime.
 2. Point macOS developer tools to Xcode (if not set automatically):
