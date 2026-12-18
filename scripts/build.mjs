@@ -73,34 +73,41 @@ async function main() {
   await copyDir(path.join(ROOT, 'src'), path.join(DIST, 'src'));
   await copyDir(path.join(ROOT, 'models'), path.join(DIST, 'models'));
 
-  // 2. Copy required onnxruntime-web files into dist/vendor/ort/
-  const vendorOrt = path.join(DIST, 'vendor', 'ort');
-  await fs.mkdir(vendorOrt, { recursive: true });
-  const ortFiles = IS_CLOUDFLARE ? CF_ORT_FILES : FULL_ORT_FILES;
-  for (const file of ortFiles) {
-    await fs.copyFile(path.join(ORT_DIST, file), path.join(vendorOrt, file));
+  // 2. Copy required onnxruntime-web files into dist/vendor/ort/ (for non-Cloudflare builds)
+  if (!IS_CLOUDFLARE) {
+    const vendorOrt = path.join(DIST, 'vendor', 'ort');
+    await fs.mkdir(vendorOrt, { recursive: true });
+    for (const file of FULL_ORT_FILES) {
+      await fs.copyFile(path.join(ORT_DIST, file), path.join(vendorOrt, file));
+    }
   }
 
   // 3. Rewrite katagoWorker.js paths for target
   const workerPath = path.join(DIST, 'src', 'engine', 'katagoWorker.js');
   const workerSrc = await fs.readFile(workerPath, 'utf8');
 
-  let rewritten = workerSrc.replace(
-    "../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs",
-    "../../vendor/ort/ort.webgpu.bundle.min.mjs"
-  );
-
+  let rewritten;
   if (IS_CLOUDFLARE) {
-    const cdnWasmUrl = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ortVersion}/dist/`;
-    rewritten = rewritten.replace(
-      "const WASM_DIR = new URL('../../node_modules/onnxruntime-web/dist/', import.meta.url).href;",
-      `const WASM_DIR = '${cdnWasmUrl}';`
-    );
+    const cdnDist = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ortVersion}/dist/`;
+    rewritten = workerSrc
+      .replace(
+        "../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs",
+        `${cdnDist}ort.webgpu.bundle.min.mjs`
+      )
+      .replace(
+        "const WASM_DIR = new URL('../../node_modules/onnxruntime-web/dist/', import.meta.url).href;",
+        `const WASM_DIR = '${cdnDist}';`
+      );
   } else {
-    rewritten = rewritten.replace(
-      "../../node_modules/onnxruntime-web/dist/",
-      "../../vendor/ort/"
-    );
+    rewritten = workerSrc
+      .replace(
+        "../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs",
+        "../../vendor/ort/ort.webgpu.bundle.min.mjs"
+      )
+      .replace(
+        "../../node_modules/onnxruntime-web/dist/",
+        "../../vendor/ort/"
+      );
   }
 
   if (rewritten === workerSrc) {
