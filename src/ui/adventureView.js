@@ -1,5 +1,5 @@
 /**
- * Adventure Mode View (一步步闯关：关卡地图 + 互动解题舞台)
+ * Adventure Mode View (Level Map + Interactive Puzzle Stage — English Edition)
  */
 
 import { CHAPTERS, LEVELS, getLevelById, getLevelsByChapter } from '../puzzles/levels.js';
@@ -54,8 +54,8 @@ function renderMap(root, ctx) {
             </div>
             <div class="level-title">${lvl.title}</div>
             <div class="level-tile-bottom">
-              <span class="level-stars">${unlocked ? (stars > 0 ? renderStarsText(stars) : '☆☆☆') : '🔒 待解锁'}</span>
-              ${hasQuiz ? '<span class="quiz-badge" title="包含死活判断问答">🧠 判断</span>' : ''}
+              <span class="level-stars">${unlocked ? (stars > 0 ? renderStarsText(stars) : '☆☆☆') : '🔒 Locked'}</span>
+              ${hasQuiz ? '<span class="quiz-badge" title="Includes Life & Death Quiz">🧠 Quiz</span>' : ''}
             </div>
           </button>
         `;
@@ -68,8 +68,8 @@ function renderMap(root, ctx) {
           <div class="chapter-badge">${ch.icon}</div>
           <div class="chapter-info">
             <div class="chapter-title-row">
-              <h3>第 ${ch.number} 章：${ch.title}</h3>
-              <span class="chapter-count">${chDone} / ${chLevels.length} 通关</span>
+              <h3>Chapter ${ch.number}: ${ch.title}</h3>
+              <span class="chapter-count">${chDone} / ${chLevels.length} Cleared</span>
             </div>
             <p>${ch.subtitle}</p>
           </div>
@@ -83,14 +83,14 @@ function renderMap(root, ctx) {
     <div class="page-shell">
       <header class="top-bar card-soft">
         <div class="top-bar-left">
-          <button class="btn btn-ghost" id="btn-back-home">← 返回首页</button>
-          <h2 class="top-title">🗺️ 围棋闯关地图</h2>
+          <button class="btn btn-ghost" id="btn-back-home">← Home</button>
+          <h2 class="top-title">🗺️ Go Quest Map</h2>
         </div>
         <div class="top-bar-right">
           <span class="star-pill">⭐ ${summary.totalStars} / ${summary.maxStars}</span>
-          <label class="toggle-chip compact" title="开启后可跳过前置关卡，直接练习任意章节">
+          <label class="toggle-chip compact" title="Unlock all chapters immediately for parents or teachers">
             <input type="checkbox" id="toggle-free-unlock" ${store.prefs.freeUnlock ? 'checked' : ''} />
-            <span>🔓 自由选关（家长/老师）</span>
+            <span>🔓 Free Select (Parent / Teacher)</span>
           </label>
         </div>
       </header>
@@ -136,27 +136,27 @@ function renderStage(root, ctx, levelId) {
   let isWaitingReply = false;
   let mascotMood = 'happy';
   let dialogueText = level.judgment
-    ? '先别急着落子，动动小脑筋回答下面的「死活小判断」吧！'
+    ? 'Before placing a stone, answer the quick Life & Death Quiz first!'
     : level.prompt;
 
   root.innerHTML = `
     <div class="page-shell stage-page">
       <header class="top-bar card-soft">
         <div class="top-bar-left">
-          <button class="btn btn-ghost" id="btn-to-map">← 关卡地图</button>
+          <button class="btn btn-ghost" id="btn-to-map">← Level Map</button>
           <div class="stage-crumb">
             <span class="chapter-pill" style="background:${chapter.color}1a;color:${chapter.color}">
-              ${chapter.icon} 第${chapter.number}章
+              ${chapter.icon} Ch. ${chapter.number}
             </span>
             <h2 class="top-title">${level.code} ${level.title}</h2>
             <span class="mini-tag amber">${level.tag}</span>
           </div>
         </div>
         <div class="top-bar-right">
-          ${prevLevel ? `<button class="btn btn-ghost btn-sm" id="btn-prev-lvl">上一关</button>` : ''}
+          ${prevLevel ? `<button class="btn btn-ghost btn-sm" id="btn-prev-lvl">← Prev</button>` : ''}
           ${
             nextLevel && isLevelUnlocked(store, nextLevel.id)
-              ? `<button class="btn btn-ghost btn-sm" id="btn-next-lvl-top">下一关 →</button>`
+              ? `<button class="btn btn-ghost btn-sm" id="btn-next-lvl-top">Next →</button>`
               : ''
           }
         </div>
@@ -165,8 +165,8 @@ function renderStage(root, ctx, levelId) {
       <div class="stage-layout">
         <div class="board-column">
           <div class="board-lock-banner card-soft hidden" id="board-lock-banner">
-            <span>🧠 请先完成右侧的<strong>「死活小判断」</strong>选择题，再在棋盘上落子验证！</span>
-            <button class="btn btn-ghost btn-sm" id="btn-skip-judgment">跳过判断直接落子</button>
+            <span>🧠 Complete the <strong>Life &amp; Death Quiz</strong> first, then prove it on the board!</span>
+            <button class="btn btn-ghost btn-sm" id="btn-skip-judgment">Skip Quiz &amp; Play</button>
           </div>
           <div class="board-frame card-soft">
             <div class="board-mount" id="puzzle-board-mount"></div>
@@ -174,17 +174,17 @@ function renderStage(root, ctx, levelId) {
           <div class="board-toolbar card-soft">
             <label class="toggle-chip compact">
               <input type="checkbox" id="chk-liberties" ${showLiberties ? 'checked' : ''} />
-              <span>🫧 显示「气」</span>
+              <span>🫧 Show Liberties</span>
             </label>
             <label class="toggle-chip compact">
               <input type="checkbox" id="chk-faces" ${store.prefs.cuteFaces ? 'checked' : ''} />
-              <span>😊 萌棋表情</span>
+              <span>😊 Cute Faces</span>
             </label>
             <label class="toggle-chip compact">
               <input type="checkbox" id="chk-coords" ${store.prefs.showCoords ? 'checked' : ''} />
-              <span>🔢 坐标</span>
+              <span>🔢 Coords</span>
             </label>
-            <button class="btn btn-ghost btn-sm" id="btn-reset-lvl">🔄 重置本关</button>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-lvl">🔄 Reset</button>
           </div>
         </div>
 
@@ -193,8 +193,8 @@ function renderStage(root, ctx, levelId) {
             <div class="coach-header">
               <div id="mascot-slot">${renderMascotSVG(mascotMood, 78)}</div>
               <div class="coach-meta">
-                <span class="coach-name">小熊猫棋师 · 团团</span>
-                <span class="difficulty-stars">难度：${'★'.repeat(level.difficulty)}${'☆'.repeat(5 - level.difficulty)}</span>
+                <span class="coach-name">Panda Coach · TuanTuan</span>
+                <span class="difficulty-stars">Difficulty: ${'★'.repeat(level.difficulty)}${'☆'.repeat(5 - level.difficulty)}</span>
               </div>
             </div>
             <div class="speech-bubble" id="dialogue-bubble">${dialogueText}</div>
@@ -203,13 +203,13 @@ function renderStage(root, ctx, levelId) {
           <div id="judgment-slot"></div>
 
           <div class="task-card card-soft">
-            <div class="task-label">🎯 本关目标</div>
+            <div class="task-label">🎯 Level Goal</div>
             <p class="task-prompt">${level.prompt}</p>
           </div>
 
           <div class="hint-card card-soft" id="hint-card">
             <div class="hint-actions">
-              <button class="btn btn-amber" id="btn-hint">💡 给我一点提示</button>
+              <button class="btn btn-amber" id="btn-hint">💡 Give Me a Hint</button>
             </div>
             <div class="hint-box hidden" id="hint-box"></div>
           </div>
@@ -217,19 +217,19 @@ function renderStage(root, ctx, levelId) {
           <div class="victory-card card-soft hidden" id="victory-card">
             <div class="victory-banner">
               <div class="victory-stars" id="victory-stars">⭐⭐⭐</div>
-              <h3>太棒啦！闯关成功！</h3>
+              <h3>Awesome! Level Cleared!</h3>
             </div>
             <div class="lesson-box">
-              <div class="lesson-title">📖 团团小课堂</div>
+              <div class="lesson-title">📖 TuanTuan’s Go Tip</div>
               <p id="lesson-text">${level.lesson}</p>
             </div>
             <div class="victory-actions">
               ${
                 nextLevel
-                  ? `<button class="btn btn-primary btn-lg" id="btn-go-next">下一关：${nextLevel.code} ${nextLevel.title} →</button>`
-                  : `<button class="btn btn-primary btn-lg" id="btn-finish-all">🏆 返回地图查看全部成就</button>`
+                  ? `<button class="btn btn-primary btn-lg" id="btn-go-next">Next: ${nextLevel.code} ${nextLevel.title} →</button>`
+                  : `<button class="btn btn-primary btn-lg" id="btn-finish-all">🏆 Back to Map &amp; Trophies</button>`
               }
-              <button class="btn btn-ghost" id="btn-replay-lvl">再玩一次</button>
+              <button class="btn btn-ghost" id="btn-replay-lvl">Play Again</button>
             </div>
           </div>
         </aside>
@@ -253,12 +253,10 @@ function renderStage(root, ctx, levelId) {
     onIntersectionClick: (x, y) => handleBoardClick(x, y),
   });
 
-  // If the user clicks the locked board before finishing the judgment quiz,
-  // give immediate clear guidance & highlight the judgment card!
   boardMount.addEventListener('click', () => {
     if (session.status === 'judgment') {
       sound.playWrong();
-      setCoach('think', '先完成「死活小判断」选择题（或点上方「跳过判断直接落子」），就能在棋盘上落子啦！');
+      setCoach('think', 'Answer the Life & Death Quiz first (or click "Skip Quiz & Play" above) to unlock the board!');
       const card = judgmentSlot.querySelector('.judgment-card');
       if (card) {
         card.classList.remove('pulse-attention');
@@ -272,7 +270,7 @@ function renderStage(root, ctx, levelId) {
   btnSkipJudgment.addEventListener('click', () => {
     if (session.skipJudgment()) {
       sound.playClick();
-      setCoach('happy', '已解锁棋盘！请直接落子实战验证吧！');
+      setCoach('happy', 'Board unlocked! Go ahead and play the winning move!');
       renderJudgmentCard();
       redrawBoard();
     }
@@ -297,8 +295,8 @@ function renderStage(root, ctx, levelId) {
     if (session.judgmentAnswered) {
       judgmentSlot.innerHTML = `
         <div class="judgment-card done card-soft">
-          <div class="judgment-header">🧠 死活小判断 · ✅ 判断正确！</div>
-          <p class="judgment-done-note">现在请在棋盘上亲自走出关键一手来验证吧！</p>
+          <div class="judgment-header">🧠 Life &amp; Death Quiz · ✅ Unlocked!</div>
+          <p class="judgment-done-note">Now play the key move on the board to prove it!</p>
         </div>
       `;
       return;
@@ -318,7 +316,7 @@ function renderStage(root, ctx, levelId) {
 
     judgmentSlot.innerHTML = `
       <div class="judgment-card card-soft">
-        <div class="judgment-header">🧠 第一步：先判断死活</div>
+        <div class="judgment-header">🧠 Step 1: Judge Life or Death</div>
         <p class="judgment-question">${q.question}</p>
         <div class="judgment-options">${optsHtml}</div>
       </div>
@@ -397,11 +395,10 @@ function renderStage(root, ctx, levelId) {
       return;
     }
 
-    // Correct move! Clear current step hints
     hintStep = 0;
     hintTargets = [];
     hintBox.classList.add('hidden');
-    btnHint.textContent = '💡 给我一点提示';
+    btnHint.textContent = '💡 Give Me a Hint';
 
     if (res.captured && res.captured.length > 0) {
       sound.playCapture(res.captured.length);
@@ -442,7 +439,6 @@ function renderStage(root, ctx, levelId) {
     redrawBoard();
   }
 
-  // Bind UI controls
   root.querySelector('#btn-to-map').addEventListener('click', () => {
     sound.playClick();
     navigate('adventure', { view: 'map' });
@@ -492,11 +488,11 @@ function renderStage(root, ctx, levelId) {
     hintBox.classList.add('hidden');
     hintCard.classList.remove('hidden');
     victoryCard.classList.add('hidden');
-    btnHint.textContent = '💡 给我一点提示';
+    btnHint.textContent = '💡 Give Me a Hint';
     setCoach(
       'happy',
       level.judgment
-        ? '先别急着落子，动动小脑筋回答下面的「死活小判断」吧！'
+        ? 'Before placing a stone, answer the quick Life & Death Quiz first!'
         : level.prompt
     );
     renderJudgmentCard();
@@ -509,7 +505,7 @@ function renderStage(root, ctx, levelId) {
   btnHint.addEventListener('click', () => {
     if (session.status === 'judgment') {
       sound.playHint();
-      setCoach('think', '先仔细看看棋盘上的眼位，在上面两个选项里选一个最合理的答案哦！');
+      setCoach('think', 'Look closely at the eye shape on the board and pick the best answer above!');
       return;
     }
     if (session.status !== 'playing' || isWaitingReply) return;
@@ -521,10 +517,10 @@ function renderStage(root, ctx, levelId) {
     setCoach('think', h.text);
     if (hintStep >= 2) {
       hintTargets = h.targets;
-      btnHint.textContent = '⭐ 已在棋盘标出要点';
+      btnHint.textContent = '⭐ Target Shown on Board';
       redrawBoard();
     } else {
-      btnHint.textContent = '⭐ 再提示一次（在棋盘标出位置）';
+      btnHint.textContent = '⭐ Show Exact Spot on Board';
     }
   });
 

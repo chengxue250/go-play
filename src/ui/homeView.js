@@ -1,5 +1,5 @@
 /**
- * Home Landing Screen (首页)
+ * Home Landing Screen (English Edition)
  */
 
 import { renderMascotSVG } from './mascot.js';
@@ -24,13 +24,13 @@ export function renderHomeView(root, ctx) {
               <span class="rank-pill">${summary.rank.badge} ${summary.rank.title}</span>
               <span class="star-pill">⭐ ${summary.totalStars} / ${summary.maxStars}</span>
             </div>
-            <h1 class="app-title">小棋童围棋乐园</h1>
-            <p class="hero-sub">跟着小熊猫棋师「团团」，从数气吃子、真假眼到经典死活闯关，还能挑战 AI 团团或和爸爸妈妈、小伙伴同屏双人对弈！</p>
+            <h1 class="app-title">Kids Go Adventure</h1>
+            <p class="hero-sub">Learn Go step by step with Panda Coach TuanTuan — from counting liberties and classic captures to Life &amp; Death puzzles, then play 2-Player or local KataGo AI right in your browser!</p>
             <div class="progress-wrap">
               <div class="progress-track">
                 <div class="progress-fill" style="width:${pct}%"></div>
               </div>
-              <span class="progress-text">闯关进度：${summary.completed} / ${summary.totalLevels} 关 (${pct}%)</span>
+              <span class="progress-text">Quest Progress: ${summary.completed} / ${summary.totalLevels} Levels (${pct}%)</span>
             </div>
           </div>
         </div>
@@ -41,17 +41,17 @@ export function renderHomeView(root, ctx) {
           <div class="mode-icon-badge">🗺️</div>
           <div class="mode-body">
             <div class="mode-tags">
-              <span class="mini-tag green">5大章节</span>
-              <span class="mini-tag amber">24道精选关</span>
-              <span class="mini-tag purple">判断 + 实战</span>
+              <span class="mini-tag green">5 Chapters</span>
+              <span class="mini-tag amber">24 Handcrafted Levels</span>
+              <span class="mini-tag purple">Quiz + Board Play</span>
             </div>
-            <h2>围棋闯关大冒险</h2>
-            <p>一步步学会「气」与提子、双打吃/征吃/门吃/枷吃/倒扑，再循序渐进挑战真假眼做活与直三、方四、刀把五、梅花五死活判断！</p>
+            <h2>Go Quest Adventure</h2>
+            <p>Step-by-step quests covering Liberties, Double Atari, Ladder, Door, Net, Snapback, True &amp; False Eyes, and classic Life &amp; Death shapes (Straight 3, Square 4, Bulky 5, Crossed 5)!</p>
             <div class="mode-actions">
               <button class="btn btn-primary btn-lg" id="btn-continue-adventure">
-                ${summary.completed === 0 ? '🚀 开始第 1 关' : `🚀 继续挑战（第 ${nextId} 关）`}
+                ${summary.completed === 0 ? '🚀 Start Level 1-1' : `🚀 Continue (Level ${nextId})`}
               </button>
-              <button class="btn btn-ghost" id="btn-open-map">查看全部关卡</button>
+              <button class="btn btn-ghost" id="btn-open-map">View All Levels</button>
             </div>
           </div>
         </article>
@@ -60,19 +60,19 @@ export function renderHomeView(root, ctx) {
           <div class="mode-icon-badge">⚔️</div>
           <div class="mode-body">
             <div class="mode-tags">
-              <span class="mini-tag blue">9 / 13 / 19 路</span>
-              <span class="mini-tag purple">本地 KataGo AI</span>
-              <span class="mini-tag coral">吃子大赛</span>
-              <span class="mini-tag green">胜率与领地分析</span>
+              <span class="mini-tag blue">9 / 13 / 19 Board</span>
+              <span class="mini-tag purple">Local KataGo AI</span>
+              <span class="mini-tag coral">Capture Go</span>
+              <span class="mini-tag green">Winrate &amp; Analysis</span>
             </div>
-            <h2>双人 & 人机对弈</h2>
-            <p>支持亲子/好友同屏下棋，更内置纯浏览器本地运行的开源 <strong>KataGo 神经网络 AI</strong>（启蒙/进阶/高手三档 + 实时胜率与选点分析），零费用离线畅玩！</p>
+            <h2>2-Player &amp; KataGo AI Arena</h2>
+            <p>Play side-by-side with family or challenge the open-source <strong>KataGo Neural Network AI</strong> running 100% locally in your browser (3 kid-friendly levels, live winrate &amp; territory analysis)!</p>
             <div class="mode-actions">
               <button class="btn btn-secondary btn-lg" id="btn-start-vs">
-                👥 双人对弈
+                👥 2-Player Match
               </button>
               <button class="btn btn-amber btn-lg" id="btn-start-ai">
-                🧠 挑战 KataGo 人机
+                🧠 Play KataGo AI
               </button>
             </div>
           </div>
@@ -80,18 +80,18 @@ export function renderHomeView(root, ctx) {
       </section>
 
       <footer class="home-prefs card-soft">
-        <span class="prefs-label">小棋童贴心设置：</span>
+        <span class="prefs-label">Kid-Friendly Preferences:</span>
         <label class="toggle-chip">
           <input type="checkbox" id="pref-sound" ${store.prefs.sound ? 'checked' : ''} />
-          <span>🔊 落子音效</span>
+          <span>🔊 Sound Effects</span>
         </label>
         <label class="toggle-chip">
           <input type="checkbox" id="pref-faces" ${store.prefs.cuteFaces ? 'checked' : ''} />
-          <span>😊 萌棋表情（叫吃会变紧张脸）</span>
+          <span>😊 Cute Stone Faces (Worried in Atari!)</span>
         </label>
         <label class="toggle-chip">
           <input type="checkbox" id="pref-coords" ${store.prefs.showCoords ? 'checked' : ''} />
-          <span>🔢 显示棋盘坐标</span>
+          <span>🔢 Board Coordinates</span>
         </label>
       </footer>
     </div>

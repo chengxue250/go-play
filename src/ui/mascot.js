@@ -50,7 +50,7 @@ export function renderMascotSVG(mood = 'happy', size = 76) {
   };
 
   return `
-    <svg class="mascot-svg mood-${mood}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-label="小熊猫棋师团团">
+    <svg class="mascot-svg mood-${mood}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-label="Panda Coach TuanTuan">
       <!-- Ears -->
       <circle cx="24" cy="24" r="14" fill="#2D3142"/>
       <circle cx="76" cy="24" r="14" fill="#2D3142"/>

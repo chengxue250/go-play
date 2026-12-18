@@ -114,10 +114,10 @@ export function getAllGroups(board) {
 export function evaluateMove(board, x, y, color, koKey = null) {
   const size = board.length;
   if (!inBounds(size, x, y)) {
-    return { legal: false, reason: 'out_of_bounds', message: '超出棋盘范围啦！' };
+    return { legal: false, reason: 'out_of_bounds', message: 'That spot is outside the board!' };
   }
   if (board[y][x] !== EMPTY) {
-    return { legal: false, reason: 'occupied', message: '这里已经有棋子啦！' };
+    return { legal: false, reason: 'occupied', message: 'There is already a stone there!' };
   }
 
   const next = cloneBoard(board);
@@ -147,7 +147,7 @@ export function evaluateMove(board, x, y, color, koKey = null) {
     return {
       legal: false,
       reason: 'suicide',
-      message: '这里没有气，不能自杀哦！（除非能吃掉对方棋子）',
+      message: 'No liberties there — self-capture is not allowed (unless it captures enemy stones)!',
     };
   }
 
@@ -156,7 +156,7 @@ export function evaluateMove(board, x, y, color, koKey = null) {
     return {
       legal: false,
       reason: 'ko',
-      message: '打劫啦！不能立刻提回来，要先在别处走一步哦！',
+      message: 'Ko rule! You cannot recapture right away — play somewhere else first!',
     };
   }
 
@@ -233,7 +233,7 @@ export class GoGame {
 
   play(x, y, forceColor = null) {
     if (this.finished) {
-      return { legal: false, reason: 'finished', message: '本局已经结束啦！' };
+      return { legal: false, reason: 'finished', message: 'This game is already finished!' };
     }
     const color = forceColor ?? this.turn;
     const prevKey = boardToKey(this.board);
@@ -292,7 +292,7 @@ export class GoGame {
 
   pass() {
     if (this.finished) {
-      return { legal: false, reason: 'finished', message: '本局已经结束啦！' };
+      return { legal: false, reason: 'finished', message: 'This game is already finished!' };
     }
     this.history.push(this.snapshot());
     const color = this.turn;

@@ -55,9 +55,9 @@ class KataGoClient {
       }
     });
     this.worker.addEventListener('error', (err) => {
-      this.emitStatus({ state: 'error', message: err.message || 'Worker 运行失败' });
+      this.emitStatus({ state: 'error', message: err.message || 'Worker failed to start' });
       for (const [, entry] of this.pending) {
-        entry.reject(new Error(err.message || 'Worker 运行失败'));
+        entry.reject(new Error(err.message || 'Worker failed to start'));
       }
       this.pending.clear();
     });

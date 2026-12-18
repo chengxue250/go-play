@@ -1,10 +1,10 @@
 /**
- * Persistent progress and preferences storage
+ * Persistent progress and preferences storage (English Edition)
  */
 
 import { LEVELS } from '../puzzles/levels.js';
 
-const STORAGE_KEY = 'kids_go_adventure_v1';
+const STORAGE_KEY = 'kids_go_adventure_en_v1';
 
 const DEFAULT_STATE = {
   prefsVersion: 2,
@@ -24,8 +24,8 @@ const DEFAULT_STATE = {
     mode: 'standard', // 'standard' | 'capture'
     captureGoal: 3,
     komi: 5.5,
-    blackName: '黑方小棋手',
-    whiteName: '白方小棋手',
+    blackName: 'Black Player',
+    whiteName: 'White Player',
     blackAvatar: '🐼',
     whiteAvatar: '🦊',
     showLiberties: true,
@@ -100,11 +100,11 @@ export function getProgressSummary(state) {
     totalStars += s;
   }
 
-  let rank = { title: '萌新小棋童', badge: '🌱' };
-  if (completed >= 24) rank = { title: '围棋小冠军', badge: '👑' };
-  else if (completed >= 18) rank = { title: '死活小大师', badge: '🏆' };
-  else if (completed >= 12) rank = { title: '破眼小神童', badge: '🌟' };
-  else if (completed >= 5) rank = { title: '吃子小能手', badge: '⚡' };
+  let rank = { title: 'Go Sprout', badge: '🌱' };
+  if (completed >= 24) rank = { title: 'Go Champion', badge: '👑' };
+  else if (completed >= 18) rank = { title: 'Life & Death Master', badge: '🏆' };
+  else if (completed >= 12) rank = { title: 'Eye-Maker Prodigy', badge: '🌟' };
+  else if (completed >= 5) rank = { title: 'Capture Explorer', badge: '⚡' };
 
   return { completed, totalLevels, totalStars, maxStars, rank };
 }

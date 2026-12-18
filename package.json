@@ -1,12 +1,13 @@
 {
   "name": "kids-go-adventure",
   "version": "1.0.0",
-  "description": "儿童围棋闯关与双人对弈工具",
+  "description": "Kids Go Adventure: Interactive Captures, Life & Death Quests, 2-Player & Local KataGo AI",
   "type": "module",
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",
     "build": "node scripts/build.mjs",
+    "build:cf": "node scripts/build.mjs --target=cloudflare",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

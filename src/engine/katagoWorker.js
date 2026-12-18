@@ -74,19 +74,19 @@ async function ensureInitialized() {
 
   initPromise = (async () => {
     const t0 = performance.now();
-    self.postMessage({ type: 'status', status: 'loading', message: '正在加载本地 KataGo 神经网络权重 (5.8 MB)…' });
+    self.postMessage({ type: 'status', status: 'loading', message: 'Loading local KataGo neural network weights (5.8 MB)...' });
 
     const resp = await fetch(MODEL_URL);
     if (!resp.ok) {
-      throw new Error(`模型下载失败 (HTTP ${resp.status})`);
+      throw new Error(`Failed to fetch model (HTTP ${resp.status})`);
     }
     const modelBytes = new Uint8Array(await resp.arrayBuffer());
 
-    self.postMessage({ type: 'status', status: 'loading', message: '正在初始化 WebGPU / WASM 推理引擎…' });
+    self.postMessage({ type: 'status', status: 'loading', message: 'Initializing WebGPU / WASM inference engine...' });
     session = await createSessionWithFallback(modelBytes);
 
     // Quick warmup on 9x9 so first real move is fast
-    self.postMessage({ type: 'status', status: 'loading', message: '正在预热 KataGo 神经网络…' });
+    self.postMessage({ type: 'status', status: 'loading', message: 'Warming up KataGo neural network...' });
     await evaluateNN({
       board: createEmptyBoard(9),
       turn: BLACK,

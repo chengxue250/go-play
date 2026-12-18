@@ -74,7 +74,7 @@ export class GoBoardView {
       class: 'go-board-svg',
       viewBox: `0 0 ${total} ${total}`,
       role: 'application',
-      'aria-label': `${size}路围棋棋盘`,
+      'aria-label': `${size}x${size} Go board`,
     });
 
     // Defs: wood gradient, stone radial gradients, soft shadows

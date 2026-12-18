@@ -65,7 +65,7 @@ export class PuzzleSession {
     const wrongMsg =
       (q.wrongFeedbacks && q.wrongFeedbacks[optionIndex]) ||
       q.wrongFeedback ||
-      '再仔细观察一下眼位和气，想想看哦！';
+      'Look closely at the eyes and liberties, and give it another try!';
     return {
       correct: false,
       feedback: wrongMsg,
@@ -92,13 +92,13 @@ export class PuzzleSession {
     if (this.status === 'judgment') {
       return {
         outcome: 'blocked_judgment',
-        message: '先完成上面的「死活小判断」，再来落子验证吧！',
+        message: 'Answer the Life & Death Quiz first, then play your move on the board to prove it!',
       };
     }
     if (this.status === 'solved') {
       return {
         outcome: 'already_solved',
-        message: '这一关已经通关啦！',
+        message: 'You already solved this level!',
       };
     }
 
@@ -125,7 +125,7 @@ export class PuzzleSession {
         message:
           specificWrong ||
           this.node.defaultWrong ||
-          '这步好像不是最佳选择哦，再数数气、看看要点吧！',
+          'Not quite the best move! Count the liberties and look for the vital point!',
       };
     }
 
@@ -153,14 +153,14 @@ export class PuzzleSession {
           x,
           y,
           captured: evalRes.captured,
-          playerFeedback: branch.feedback || '好棋！看看对手怎么被迫应对……',
+          playerFeedback: branch.feedback || 'Great move! Watch how your opponent is forced to respond...',
           pendingReply: {
             x: rx,
             y: ry,
             color: oppColor,
             board: replyEval.board,
             captured: replyEval.captured,
-            replyMessage: branch.replyMessage || this.level.winMessage || '对手被迫自填真眼，闯关成功！',
+            replyMessage: branch.replyMessage || this.level.winMessage || 'Opponent was forced to fill their own eye — level complete!',
             nextNode: null,
             solveAfterReply: true,
             stars: this.computeStars(),
@@ -173,7 +173,7 @@ export class PuzzleSession {
         x,
         y,
         captured: evalRes.captured,
-        message: branch.feedback || this.level.winMessage || '太棒啦，闯关成功！',
+        message: branch.feedback || this.level.winMessage || 'Awesome job! Level cleared!',
         stars: this.computeStars(),
       };
     }
@@ -197,14 +197,14 @@ export class PuzzleSession {
         x,
         y,
         captured: evalRes.captured,
-        playerFeedback: branch.feedback || '好棋！看看对手怎么应对……',
+        playerFeedback: branch.feedback || 'Nice move! Watch how White responds...',
         pendingReply: {
           x: rx,
           y: ry,
           color: oppColor,
           board: replyEval.board,
           captured: replyEval.captured,
-          replyMessage: branch.replyMessage || '对手应了一手，继续找出下一招！',
+          replyMessage: branch.replyMessage || 'White answered — find the winning follow-up!',
           nextNode: branch.next,
           prevBoard,
         },
@@ -218,7 +218,7 @@ export class PuzzleSession {
       x,
       y,
       captured: evalRes.captured,
-      playerFeedback: branch.feedback || '干得好！继续下一步！',
+      playerFeedback: branch.feedback || 'Well done! Keep going!',
     };
   }
 
@@ -260,7 +260,7 @@ export class PuzzleSession {
     });
     return {
       level,
-      text: this.node.hint || this.level.hint || '仔细观察棋子的「气」和眼位要点哦！',
+      text: this.node.hint || this.level.hint || 'Count the liberties carefully and look for the vital point!',
       targets: level >= 2 ? targets : [],
     };
   }

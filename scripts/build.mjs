@@ -1,9 +1,9 @@
 /**
- * Builds a clean, self-contained static `dist/` directory for GitHub Pages (or any static host).
- * - Copies index.html, styles/, src/, models/katago_b10c128_fp16.onnx
- * - Bundles only the required onnxruntime-web runtime files into dist/vendor/ort/
- * - Rewrites katagoWorker.js paths to use ../../vendor/ort/ (subpath-safe for GitHub Pages)
- * - Writes dist/.nojekyll so GitHub Pages serves all files verbatim
+ * Builds a clean static `dist/` directory.
+ *
+ * Modes:
+ *   node scripts/build.mjs                    -> Self-contained dist/ (GitHub Pages / generic static host)
+ *   node scripts/build.mjs --target=cloudflare -> Cloudflare Pages dist/ (all files < 25 MiB; WASM binaries loaded from pinned jsDelivr CDN, ONNX model & ORT JS hosted on Cloudflare Edge)
  */
 
 import fs from 'node:fs/promises';
@@ -13,15 +13,18 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
+const IS_CLOUDFLARE = process.argv.includes('--target=cloudflare');
 
 const ORT_DIST = path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist');
-const REQUIRED_ORT_FILES = [
+const FULL_ORT_FILES = [
   'ort.webgpu.bundle.min.mjs',
   'ort-wasm-simd-threaded.jsep.mjs',
   'ort-wasm-simd-threaded.jsep.wasm',
   'ort-wasm-simd-threaded.mjs',
   'ort-wasm-simd-threaded.wasm',
 ];
+const CF_ORT_FILES = ['ort.webgpu.bundle.min.mjs'];
+const CF_MAX_FILE_BYTES = 25 * 1024 * 1024; // Cloudflare Pages 25 MiB per-file limit
 
 async function copyDir(src, dest) {
   await fs.mkdir(dest, { recursive: true });
@@ -38,7 +41,29 @@ async function copyDir(src, dest) {
   }
 }
 
+async function checkFileSizeLimit(dir, maxBytes) {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await checkFileSizeLimit(full, maxBytes);
+    } else {
+      const stat = await fs.stat(full);
+      if (stat.size >= maxBytes) {
+        throw new Error(
+          `File exceeds Cloudflare Pages 25 MiB limit: ${path.relative(DIST, full)} (${(stat.size / 1024 / 1024).toFixed(2)} MiB)`
+        );
+      }
+    }
+  }
+}
+
 async function main() {
+  const ortPkg = JSON.parse(
+    await fs.readFile(path.join(ROOT, 'node_modules', 'onnxruntime-web', 'package.json'), 'utf8')
+  );
+  const ortVersion = ortPkg.version;
+
   await fs.rm(DIST, { recursive: true, force: true });
   await fs.mkdir(DIST, { recursive: true });
 
@@ -48,30 +73,59 @@ async function main() {
   await copyDir(path.join(ROOT, 'src'), path.join(DIST, 'src'));
   await copyDir(path.join(ROOT, 'models'), path.join(DIST, 'models'));
 
-  // 2. Copy required onnxruntime-web runtime files into dist/vendor/ort/
+  // 2. Copy required onnxruntime-web files into dist/vendor/ort/
   const vendorOrt = path.join(DIST, 'vendor', 'ort');
   await fs.mkdir(vendorOrt, { recursive: true });
-  for (const file of REQUIRED_ORT_FILES) {
-    const srcFile = path.join(ORT_DIST, file);
-    await fs.copyFile(srcFile, path.join(vendorOrt, file));
+  const ortFiles = IS_CLOUDFLARE ? CF_ORT_FILES : FULL_ORT_FILES;
+  for (const file of ortFiles) {
+    await fs.copyFile(path.join(ORT_DIST, file), path.join(vendorOrt, file));
   }
 
-  // 3. Rewrite katagoWorker.js imports to point to ../../vendor/ort/
+  // 3. Rewrite katagoWorker.js paths for target
   const workerPath = path.join(DIST, 'src', 'engine', 'katagoWorker.js');
   const workerSrc = await fs.readFile(workerPath, 'utf8');
-  const rewritten = workerSrc.replaceAll(
-    '../../node_modules/onnxruntime-web/dist/',
-    '../../vendor/ort/'
+
+  let rewritten = workerSrc.replace(
+    "../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs",
+    "../../vendor/ort/ort.webgpu.bundle.min.mjs"
   );
+
+  if (IS_CLOUDFLARE) {
+    const cdnWasmUrl = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ortVersion}/dist/`;
+    rewritten = rewritten.replace(
+      "const WASM_DIR = new URL('../../node_modules/onnxruntime-web/dist/', import.meta.url).href;",
+      `const WASM_DIR = '${cdnWasmUrl}';`
+    );
+  } else {
+    rewritten = rewritten.replace(
+      "../../node_modules/onnxruntime-web/dist/",
+      "../../vendor/ort/"
+    );
+  }
+
   if (rewritten === workerSrc) {
     throw new Error('Failed to rewrite onnxruntime-web paths in dist/src/engine/katagoWorker.js');
   }
   await fs.writeFile(workerPath, rewritten, 'utf8');
 
-  // 4. Add .nojekyll for GitHub Pages
-  await fs.writeFile(path.join(DIST, '.nojekyll'), '', 'utf8');
-
-  console.log('Static build complete: dist/');
+  // 4. Target-specific static host metadata
+  if (IS_CLOUDFLARE) {
+    const headers = [
+      '/models/*',
+      '  Cache-Control: public, max-age=31536000, immutable',
+      '  Content-Type: application/octet-stream',
+      '',
+      '/vendor/*',
+      '  Cache-Control: public, max-age=31536000, immutable',
+      '',
+    ].join('\n');
+    await fs.writeFile(path.join(DIST, '_headers'), headers, 'utf8');
+    await checkFileSizeLimit(DIST, CF_MAX_FILE_BYTES);
+    console.log(`Cloudflare Pages build complete: dist/ (ORT WASM pinned to jsDelivr @${ortVersion}, all files < 25 MiB)`);
+  } else {
+    await fs.writeFile(path.join(DIST, '.nojekyll'), '', 'utf8');
+    console.log('Static build complete: dist/');
+  }
 }
 
 main().catch((err) => {
