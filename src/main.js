@@ -1,0 +1,34 @@
+/**
+ * Kids Go Adventure (小棋童围棋乐园) - Entry Point
+ */
+
+import { loadStore } from './state/storage.js';
+import { sound } from './audio/sound.js';
+import { renderHomeView } from './ui/homeView.js';
+import { renderAdventureView } from './ui/adventureView.js';
+import { renderVsView } from './ui/vsView.js';
+
+const store = loadStore();
+sound.setEnabled(store.prefs.sound);
+
+const appRoot = document.getElementById('app');
+let cleanupCurrentView = null;
+
+function navigate(route, params = {}) {
+  if (typeof cleanupCurrentView === 'function') {
+    cleanupCurrentView();
+    cleanupCurrentView = null;
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const ctx = { store, navigate };
+
+  if (route === 'adventure') {
+    cleanupCurrentView = renderAdventureView(appRoot, ctx, params) || null;
+  } else if (route === 'vs') {
+    cleanupCurrentView = renderVsView(appRoot, ctx, params) || null;
+  } else {
+    cleanupCurrentView = renderHomeView(appRoot, ctx, params) || null;
+  }
+}
+
+navigate('home');
