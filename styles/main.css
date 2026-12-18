@@ -31,8 +31,19 @@ body {
   min-height: 100%;
   background: radial-gradient(circle at 12% 10%, #fff3d6 0%, #fff8ec 46%, #f9f3e6 100%);
   color: var(--ink);
-  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "PingFang SC", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button,
+.board-frame,
+.level-tile,
+.toggle-chip {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
 }
 
 button,
@@ -57,7 +68,7 @@ select {
 .page-shell {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 20px 20px 36px;
+  padding: calc(16px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -614,6 +625,26 @@ select {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.confirm-move-bar {
+  padding: 10px 14px;
+  border-color: #fbbf24;
+  background: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 700;
+  color: #78350f;
+}
+
+.confirm-move-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 /* Coach column */

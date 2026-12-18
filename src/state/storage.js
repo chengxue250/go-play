@@ -29,6 +29,7 @@ const DEFAULT_STATE = {
     blackAvatar: '🐼',
     whiteAvatar: '🦊',
     showLiberties: true,
+    confirmMove: null, // null = auto on touch for >=13x13, true = always, false = off
   },
 };
 

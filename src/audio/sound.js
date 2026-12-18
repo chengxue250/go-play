@@ -1,7 +1,9 @@
 /**
- * Synthesized Web Audio sound effects for Kids Go Adventure
+ * Synthesized Web Audio sound effects + Native iOS Haptics for Kids Go Adventure
  * Zero external audio dependencies; unlocks lazily on first user gesture.
  */
+
+import { haptics } from '../native/iosBridge.js';
 
 class SoundManager {
   constructor() {
@@ -29,6 +31,7 @@ class SoundManager {
 
   /** Crisp wooden Go stone clack */
   playPlace() {
+    haptics.place();
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -74,6 +77,7 @@ class SoundManager {
 
   /** Cheerful capture pop + sparkle */
   playCapture(count = 1) {
+    haptics.capture(count);
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -97,6 +101,7 @@ class SoundManager {
 
   /** Joyful victory fanfare */
   playSuccess() {
+    haptics.success();
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -123,6 +128,7 @@ class SoundManager {
 
   /** Gentle encouraging boop on wrong/illegal move */
   playWrong() {
+    haptics.warning();
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -143,6 +149,7 @@ class SoundManager {
 
   /** Subtle UI click */
   playClick() {
+    haptics.select();
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;

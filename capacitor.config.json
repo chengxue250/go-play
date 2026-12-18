@@ -1,0 +1,23 @@
+{
+  "appId": "work.danielsgarden.kidsgo",
+  "appName": "Kids Go Adventure",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#fff8ec",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": false,
+      "backgroundColor": "#fff8ec",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#fff8ec"
+    }
+  }
+}

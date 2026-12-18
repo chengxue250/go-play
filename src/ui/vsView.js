@@ -20,6 +20,7 @@ import {
 } from '../engine/goEngine.js';
 import { chooseAiMove } from '../engine/aiPlayer.js';
 import { katagoClient } from '../engine/katagoClient.js';
+import { isTouchDevice } from '../native/iosBridge.js';
 import { GoBoardView } from './boardRenderer.js';
 import { renderMascotSVG } from './mascot.js';
 import { saveStore } from '../state/storage.js';
@@ -48,6 +49,7 @@ export function renderVsView(root, ctx, params = {}) {
   let scoringMode = false;
   let estimatePreview = false;
   let deadStones = new Set();
+  let pendingMove = null; // { x, y } when touch confirm-move mode is active
   let aiThinking = false;
   let analyzing = false;
   let aiTimer = null;
@@ -89,8 +91,21 @@ export function renderVsView(root, ctx, params = {}) {
     return isAiMode() && !game.finished && !scoringMode && game.turn === aiColor();
   }
 
+  function isConfirmMoveEnabled() {
+    if (cfg.confirmMove === true) return true;
+    if (cfg.confirmMove === false) return false;
+    // Auto-enable on touch devices (iPhone / iPad) for denser 13x13 & 19x19 boards
+    return isTouchDevice() && cfg.size >= 13;
+  }
+
+  function formatCoordLabel(x, y, size) {
+    const cols = 'ABCDEFGHJKLMNOPQRST';
+    return `${cols[x] || x}${size - y}`;
+  }
+
   function cancelPendingWork() {
     turnEpoch += 1;
+    pendingMove = null;
     if (aiTimer) {
       clearTimeout(aiTimer);
       aiTimer = null;
@@ -418,10 +433,28 @@ export function renderVsView(root, ctx, params = {}) {
               <div class="board-mount" id="vs-board-mount"></div>
             </div>
 
+            ${
+              pendingMove && !game.finished && !scoringMode
+                ? `
+              <div class="confirm-move-bar card-soft" id="confirm-move-bar">
+                <span>🎯 Preview at <strong>${formatCoordLabel(pendingMove.x, pendingMove.y, game.size)}</strong> — tap again or confirm:</span>
+                <div class="confirm-move-btns">
+                  <button class="btn btn-primary btn-sm" id="btn-confirm-place">✅ Place Stone</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-cancel-place">✕ Cancel</button>
+                </div>
+              </div>
+            `
+                : ''
+            }
+
             <div class="board-toolbar card-soft">
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-lib" ${cfg.showLiberties ? 'checked' : ''} />
                 <span>🫧 Liberties</span>
+              </label>
+              <label class="toggle-chip compact">
+                <input type="checkbox" id="vs-chk-confirm" ${isConfirmMoveEnabled() ? 'checked' : ''} />
+                <span>👆 Confirm Move</span>
               </label>
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-faces" ${store.prefs.cuteFaces ? 'checked' : ''} />
@@ -538,6 +571,7 @@ export function renderVsView(root, ctx, params = {}) {
       deadStones: scoringMode ? deadStones : null,
       ownershipBlack: analysisOverlay ? analysisOverlay.ownershipBlack : null,
       aiTopMoves: analysisOverlay ? analysisOverlay.topMoves : null,
+      pendingMove,
     });
 
     bindEvents();
@@ -560,6 +594,24 @@ export function renderVsView(root, ctx, params = {}) {
     }
 
     if (game.finished || isAiTurn() || aiThinking || analyzing) return;
+
+    if (isConfirmMoveEnabled()) {
+      if (pendingMove && pendingMove.x === x && pendingMove.y === y) {
+        pendingMove = null;
+        applyMoveAndRender(x, y);
+        return;
+      }
+      if (game.board[y][x] !== EMPTY) {
+        sound.playWrong();
+        return;
+      }
+      pendingMove = { x, y };
+      sound.playClick();
+      renderFrame();
+      return;
+    }
+
+    pendingMove = null;
     applyMoveAndRender(x, y);
   }
 
@@ -607,6 +659,33 @@ export function renderVsView(root, ctx, params = {}) {
       sound.playClick();
       renderFrame();
     });
+
+    root.querySelector('#vs-chk-confirm').addEventListener('change', (e) => {
+      cfg.confirmMove = e.target.checked;
+      if (!e.target.checked) pendingMove = null;
+      saveStore(store);
+      sound.playClick();
+      renderFrame();
+    });
+
+    const btnConfirmPlace = root.querySelector('#btn-confirm-place');
+    if (btnConfirmPlace) {
+      btnConfirmPlace.addEventListener('click', () => {
+        if (!pendingMove) return;
+        const { x, y } = pendingMove;
+        pendingMove = null;
+        applyMoveAndRender(x, y);
+      });
+    }
+
+    const btnCancelPlace = root.querySelector('#btn-cancel-place');
+    if (btnCancelPlace) {
+      btnCancelPlace.addEventListener('click', () => {
+        pendingMove = null;
+        sound.playClick();
+        renderFrame();
+      });
+    }
 
     root.querySelector('#vs-chk-faces').addEventListener('change', (e) => {
       store.prefs.cuteFaces = e.target.checked;

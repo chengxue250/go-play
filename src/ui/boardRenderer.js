@@ -527,6 +527,39 @@ export class GoBoardView {
       svg.appendChild(fxG);
     }
 
+    // Pending touch-confirm preview stone (iOS / mobile anti-misclick mode)
+    if (state.pendingMove && !state.scoringMode) {
+      const { x: px, y: py } = state.pendingMove;
+      if (px >= 0 && px < size && py >= 0 && py < size && state.board[py][px] === EMPTY) {
+        const cx = margin + px * cell;
+        const cy = margin + py * cell;
+        const pg = el('g', { class: 'pending-move-layer', 'pointer-events': 'none' });
+        pg.appendChild(
+          el('circle', {
+            cx,
+            cy,
+            r: stoneR * 1.24,
+            fill: 'rgba(245, 158, 11, 0.24)',
+            stroke: '#F59E0B',
+            'stroke-width': 3,
+            class: 'pulse-ring',
+          })
+        );
+        pg.appendChild(
+          el('circle', {
+            cx,
+            cy,
+            r: stoneR,
+            fill: state.turn === BLACK ? 'url(#blackStoneGrad)' : 'url(#whiteStoneGrad)',
+            stroke: '#F59E0B',
+            'stroke-width': 2.6,
+            opacity: '0.82',
+          })
+        );
+        svg.appendChild(pg);
+      }
+    }
+
     // Wrong move flash halo
     if (this.wrongFlash && Date.now() < this.wrongFlash.until) {
       const cx = margin + this.wrongFlash.x * cell;

@@ -4,12 +4,14 @@
 
 import { loadStore } from './state/storage.js';
 import { sound } from './audio/sound.js';
+import { initNativeIos } from './native/iosBridge.js';
 import { renderHomeView } from './ui/homeView.js';
 import { renderAdventureView } from './ui/adventureView.js';
 import { renderVsView } from './ui/vsView.js';
 
 const store = loadStore();
 sound.setEnabled(store.prefs.sound);
+initNativeIos();
 
 const appRoot = document.getElementById('app');
 let cleanupCurrentView = null;
