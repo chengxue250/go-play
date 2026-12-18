@@ -46,7 +46,7 @@ async function fetchFromUpstreams(pathname) {
       });
       if (resp.ok) return resp;
     } catch {
-      // Try next upstream
+      // Try next upstream mirror
     }
   }
   return null;
@@ -67,7 +67,7 @@ export default {
     }
 
     const cache = caches.default;
-    const cacheKey = new Request(`https://go.danielsgarden.work/__v/${COMMIT}${pathname}`, {
+    const cacheKey = new Request(`https://go.danielsgarden.work/__v2/${COMMIT}${pathname}`, {
       method: 'GET',
     });
 
@@ -94,30 +94,40 @@ export default {
     );
     headers.set('X-Content-Type-Options', 'nosniff');
 
-    let body;
-    if (pathname === '/src/engine/katagoWorker.js') {
-      const text = await upstream.text();
-      body = text
-        .replace(
-          '../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs',
-          `${ORT_CDN}ort.webgpu.bundle.min.mjs`
-        )
-        .replace(
-          "const WASM_DIR = new URL('../../node_modules/onnxruntime-web/dist/', import.meta.url).href;",
-          `const WASM_DIR = '${ORT_CDN}';`
-        );
-    } else {
-      body = upstream.body;
-      const cl = upstream.headers.get('Content-Length');
-      if (cl) headers.set('Content-Length', cl);
+    // Text/JS/CSS files (< 50 KB): buffer cleanly to avoid stream-tee deadlocks
+    if (pathname !== '/models/katago_b10c128_fp16.onnx') {
+      let text = await upstream.text();
+      if (pathname === '/src/engine/katagoWorker.js') {
+        text = text
+          .replace(
+            '../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs',
+            `${ORT_CDN}ort.webgpu.bundle.min.mjs`
+          )
+          .replace(
+            "const WASM_DIR = new URL('../../node_modules/onnxruntime-web/dist/', import.meta.url).href;",
+            `const WASM_DIR = '${ORT_CDN}';`
+          );
+      }
+      const response = new Response(text, { status: 200, headers });
+      ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+      if (request.method === 'HEAD') {
+        return new Response(null, { status: 200, headers });
+      }
+      return response;
     }
 
-    const response = new Response(body, { status: 200, headers });
-    ctx.waitUntil(cache.put(cacheKey, response.clone()));
-
+    // Large binary ONNX model (5.78 MB): stream cleanly without unread-tee deadlock
     if (request.method === 'HEAD') {
+      ctx.waitUntil(
+        cache.put(cacheKey, new Response(upstream.body, { status: 200, headers })).catch(() => {})
+      );
       return new Response(null, { status: 200, headers });
     }
-    return response;
+
+    const [clientStream, cacheStream] = upstream.body.tee();
+    ctx.waitUntil(
+      cache.put(cacheKey, new Response(cacheStream, { status: 200, headers })).catch(() => {})
+    );
+    return new Response(clientStream, { status: 200, headers });
   },
 };
