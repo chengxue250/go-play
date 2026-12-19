@@ -3,5 +3,6 @@ dist/
 ios/App/App/public/
 ios/App/build/
 ios/DerivedData/
+.apple-signing/
 .DS_Store
 *.log
