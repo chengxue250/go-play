@@ -143,7 +143,7 @@ export default {
       return new Response('Not Found', { status: 404 });
     }
 
-    const cacheKey = new Request(`https://go.danielsgarden.work/__v3/${COMMIT}${pathname}`, {
+    const cacheKey = new Request(`https://go.danielsgarden.work/__v4/${COMMIT}${pathname}`, {
       method: 'GET',
     });
 
@@ -162,12 +162,14 @@ export default {
 
     const headers = new Headers();
     headers.set('Content-Type', contentType);
+    const hasVersionTag = url.searchParams.get('v') === COMMIT;
     headers.set(
       'Cache-Control',
-      pathname === '/index.html' || pathname === '/privacy.html' || pathname === '/support.html'
-        ? 'public, max-age=300'
-        : 'public, max-age=31536000, immutable'
+      pathname.endsWith('.onnx') || hasVersionTag
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=0, must-revalidate'
     );
+    headers.set('ETag', `"${COMMIT}"`);
     headers.set('X-Content-Type-Options', 'nosniff');
     if (pathname.endsWith('.onnx')) {
       headers.set('Access-Control-Allow-Origin', '*');
@@ -175,9 +177,18 @@ export default {
       if (cl) headers.set('Content-Length', cl);
     }
 
-    // Text/JS/CSS files: buffer cleanly to avoid stream-tee deadlocks
+    // Text/JS/CSS files: buffer cleanly & append ?v=COMMIT to break stale immutable caches
     if (pathname !== '/models/katago_b10c128_fp16.onnx') {
       let text = await upstream.text();
+      if (pathname === '/index.html') {
+        text = text
+          .replace('./styles/main.css', `./styles/main.css?v=${COMMIT}`)
+          .replace('./src/main.js', `./src/main.js?v=${COMMIT}`);
+      } else if (pathname.endsWith('.js')) {
+        text = text
+          .replace(/(from\s+['"])(\.\.?\/[^'"]+?\.js)(['"])/g, `$1$2?v=${COMMIT}$3`)
+          .replace('./katagoWorker.js', `./katagoWorker.js?v=${COMMIT}`);
+      }
       if (pathname === '/src/engine/katagoWorker.js') {
         text = text
           .replace(
