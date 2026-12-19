@@ -1,7 +1,7 @@
 /**
  * KataGo Model V7 Input Feature Encoder (fillRowV7) & V8 Output Decoder
  *
- * Matches the exact ONNX I/O contract of kata1-b10c128-s1141046784-d204142634:
+ * Matches the exact ONNX I/O contract of KataGo v8 networks (b10c128 & b15c192):
  *   Inputs:
  *     bin_inputs:    float32[1, 22, H, W]
  *     global_inputs: float32[1, 19]
@@ -18,14 +18,184 @@ import {
   BLACK,
   WHITE,
   opponent,
+  getNeighbors,
   getAllGroups,
   getGroup,
   evaluateMove,
-  computeAreaScore,
 } from './goEngine.js';
 
 const NUM_BIN_CHANNELS = 22;
 const NUM_GLOBAL_FEATURES = 19;
+
+/**
+ * Benson's Algorithm for Unconditional Pass-Alive Area (exact KataGo V7 channels 18 & 19).
+ *
+ * Returns a Uint8Array(size * size) containing EMPTY, BLACK, or WHITE for points that are
+ * unconditionally pass-alive stones or pass-alive territory under Area Scoring.
+ * In opening / midgame positions without two-eyed unconditionally alive groups, this is
+ * cleanly all-zero — avoiding false territory inflation that previously weakened neural evals.
+ */
+export function computePassAliveArea(board) {
+  const size = board.length;
+  const planeSize = size * size;
+  const area = new Uint8Array(planeSize);
+
+  for (const color of [BLACK, WHITE]) {
+    // 1. Identify all connected chains of `color`
+    const chainIdOf = new Int32Array(planeSize).fill(-1);
+    const chains = []; // { id, stones: number[], alive: boolean }
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = y * size + x;
+        if (board[y][x] !== color || chainIdOf[idx] !== -1) continue;
+        const cid = chains.length;
+        const stones = [];
+        const q = [[x, y]];
+        chainIdOf[idx] = cid;
+        while (q.length > 0) {
+          const [cx, cy] = q.pop();
+          stones.push(cy * size + cx);
+          for (const [nx, ny] of getNeighbors(size, cx, cy)) {
+            const nIdx = ny * size + nx;
+            if (board[ny][nx] === color && chainIdOf[nIdx] === -1) {
+              chainIdOf[nIdx] = cid;
+              q.push([nx, ny]);
+            }
+          }
+        }
+        chains.push({ id: cid, stones, alive: true });
+      }
+    }
+
+    if (chains.length === 0) continue;
+
+    // 2. Find all maximal connected regions of non-`color` cells (EMPTY or opponent)
+    const visitedReg = new Uint8Array(planeSize);
+    const regions = []; // { cells: number[], empties: number[], adjChains: Set<number>, alive: boolean }
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = y * size + x;
+        if (board[y][x] === color || visitedReg[idx]) continue;
+        const cells = [];
+        const empties = [];
+        const adjChains = new Set();
+        const q = [[x, y]];
+        visitedReg[idx] = 1;
+        while (q.length > 0) {
+          const [cx, cy] = q.pop();
+          const cIdx = cy * size + cx;
+          cells.push(cIdx);
+          if (board[cy][cx] === EMPTY) empties.push(cIdx);
+          for (const [nx, ny] of getNeighbors(size, cx, cy)) {
+            const nIdx = ny * size + nx;
+            if (board[ny][nx] === color) {
+              adjChains.add(chainIdOf[nIdx]);
+            } else if (!visitedReg[nIdx]) {
+              visitedReg[nIdx] = 1;
+              q.push([nx, ny]);
+            }
+          }
+        }
+        // Only regions that contain at least one empty point and touch `color` can be vital
+        regions.push({
+          cells,
+          empties,
+          adjChains,
+          alive: empties.length > 0 && adjChains.size > 0,
+        });
+      }
+    }
+
+    if (regions.length === 0) continue;
+
+    // Precompute for each region which chains are adjacent to ALL empty points of the region
+    const regionVitalFor = regions.map((reg) => {
+      if (!reg.alive) return new Set();
+      let common = null;
+      for (const eIdx of reg.empties) {
+        const ex = eIdx % size;
+        const ey = (eIdx - ex) / size;
+        const touching = new Set();
+        for (const [nx, ny] of getNeighbors(size, ex, ey)) {
+          const cid = chainIdOf[ny * size + nx];
+          if (cid !== -1) touching.add(cid);
+        }
+        if (common === null) {
+          common = touching;
+        } else {
+          for (const cid of common) {
+            if (!touching.has(cid)) common.delete(cid);
+          }
+        }
+        if (common.size === 0) break;
+      }
+      return common || new Set();
+    });
+
+    // 3. Benson iterative elimination until fixed point
+    let changed = true;
+    while (changed) {
+      changed = false;
+
+      // Remove regions bordering any dead chain
+      for (let r = 0; r < regions.length; r++) {
+        const reg = regions[r];
+        if (!reg.alive) continue;
+        for (const cid of reg.adjChains) {
+          if (!chains[cid].alive) {
+            reg.alive = false;
+            changed = true;
+            break;
+          }
+        }
+      }
+
+      // Count vital alive regions per alive chain
+      const vitalCounts = new Int32Array(chains.length);
+      for (let r = 0; r < regions.length; r++) {
+        if (!regions[r].alive) continue;
+        for (const cid of regionVitalFor[r]) {
+          if (chains[cid].alive) vitalCounts[cid]++;
+        }
+      }
+
+      // Remove chains with fewer than 2 vital regions
+      for (let c = 0; c < chains.length; c++) {
+        if (chains[c].alive && vitalCounts[c] < 2) {
+          chains[c].alive = false;
+          changed = true;
+        }
+      }
+    }
+
+    // 4. Mark unconditionally pass-alive chains and their vital eye regions
+    for (const ch of chains) {
+      if (!ch.alive) continue;
+      for (const idx of ch.stones) {
+        area[idx] = color;
+      }
+    }
+    for (let r = 0; r < regions.length; r++) {
+      const reg = regions[r];
+      if (!reg.alive) continue;
+      let isVitalToAlive = false;
+      for (const cid of regionVitalFor[r]) {
+        if (chains[cid].alive) {
+          isVitalToAlive = true;
+          break;
+        }
+      }
+      if (!isVitalToAlive) continue;
+      for (const idx of reg.cells) {
+        area[idx] = color;
+      }
+    }
+  }
+
+  return area;
+}
 
 /**
  * Fast bounded ladder search to populate KataGo's ladder channels (14..17).
@@ -94,16 +264,6 @@ function fillLadderPlanes(board, pla, opp, bin, planeSize, channelStones, channe
 
 /**
  * Encode a Go position into exact KataGo V7 tensors.
- *
- * @param {object} state
- * @param {number[][]} state.board - H x W matrix of EMPTY/BLACK/WHITE
- * @param {number} state.turn - BLACK or WHITE (side to play)
- * @param {number} state.komi - White's komi (e.g. 5.5, 6.5, 7.5)
- * @param {[number, number] | null} [state.koLoc] - Illegal ko recapture coordinate
- * @param {Array<{x:number,y:number,color:number,pass?:boolean}>} [state.moveHistory]
- * @param {number} [state.consecutivePasses]
- * @param {number[][] | null} [state.prevBoard]
- * @param {number[][] | null} [state.prevPrevBoard]
  */
 export function encodeKataGoV7(state) {
   const board = state.board;
@@ -172,7 +332,6 @@ export function encodeKataGoV7(state) {
   if (validHistoryTurns >= 1 && state.prevBoard) {
     fillLadderPlanes(state.prevBoard, pla, opp, bin, planeSize, 15, -1);
   } else {
-    // Copy channel 14 to 15 when previous board is unavailable (matches fillRowV7 fallback)
     bin.copyWithin(15 * planeSize, 14 * planeSize, 15 * planeSize);
   }
   if (validHistoryTurns >= 2 && state.prevPrevBoard) {
@@ -181,16 +340,11 @@ export function encodeKataGoV7(state) {
     bin.copyWithin(16 * planeSize, 15 * planeSize, 16 * planeSize);
   }
 
-  // Channels 18, 19: current Chinese area ownership
-  const area = computeAreaScore(board, komi);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = y * size + x;
-      const cell = board[y][x];
-      const owner = cell !== EMPTY ? cell : area.territoryMap[y][x];
-      if (owner === pla) bin[18 * planeSize + idx] = 1.0;
-      else if (owner === opp) bin[19 * planeSize + idx] = 1.0;
-    }
+  // Channels 18, 19: Benson unconditional pass-alive area (matches KataGo fillRowV7)
+  const passAlive = computePassAliveArea(board);
+  for (let i = 0; i < planeSize; i++) {
+    if (passAlive[i] === pla) bin[18 * planeSize + i] = 1.0;
+    else if (passAlive[i] === opp) bin[19 * planeSize + i] = 1.0;
   }
 
   // Global 5: selfKomi / 20.0 (from pla's perspective)
@@ -239,7 +393,7 @@ export function decodeKataGoOutputs(rawOutputs, state) {
   const policyPass = rawOutputs.policy_pass[0]; // scalar
   const valueLogits = rawOutputs.value_logits; // Float32Array(3)
   const scoreRaw = rawOutputs.score_raw; // Float32Array(4)
-  const ownershipRaw = rawOutputs.ownership; // Float32Array(H*W) in [-1, 1] for pla
+  const ownershipRaw = rawOutputs.ownership; // Float32Array(H*W) in [-1, +1] for pla
 
   // 1. Value softmax -> [win_pla, loss_pla, no_result]
   const vMax = Math.max(valueLogits[0], valueLogits[1], valueLogits[2]);

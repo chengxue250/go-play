@@ -1,5 +1,7 @@
 /**
  * Main-thread singleton client for the local KataGo WASM/WebGPU Web Worker
+ * Supports Standard (b10c128) & Pro (b15c192) hot-swap, download progress,
+ * live MCTS thinking progress, early-stop ("Move Now"), and background pondering.
  */
 
 class KataGoClient {
@@ -7,8 +9,19 @@ class KataGoClient {
     this.worker = null;
     this.nextId = 1;
     this.pending = new Map();
-    this.status = { state: 'idle', backend: null, modelName: 'kata1-b10c128', message: '' };
+    this.status = {
+      state: 'idle',
+      backend: null,
+      modelTier: 'standard',
+      modelName: 'kata1-b10c128',
+      proCached: false,
+      downloadPct: 0,
+      downloadedMB: 0,
+      totalMB: 20.0,
+      message: '',
+    };
     this.listeners = new Set();
+    this.progressListeners = new Set();
   }
 
   subscribe(fn) {
@@ -17,11 +30,26 @@ class KataGoClient {
     return () => this.listeners.delete(fn);
   }
 
+  subscribeProgress(fn) {
+    this.progressListeners.add(fn);
+    return () => this.progressListeners.delete(fn);
+  }
+
   emitStatus(next) {
     this.status = { ...this.status, ...next };
     for (const fn of this.listeners) {
       try {
         fn(this.status);
+      } catch {
+        // Ignore subscriber errors
+      }
+    }
+  }
+
+  emitProgress(prog) {
+    for (const fn of this.progressListeners) {
+      try {
+        fn(prog);
       } catch {
         // Ignore subscriber errors
       }
@@ -39,10 +67,19 @@ class KataGoClient {
         this.emitStatus({
           state: msg.status,
           backend: msg.backend ?? this.status.backend,
+          modelTier: msg.modelTier ?? this.status.modelTier,
           modelName: msg.modelName ?? this.status.modelName,
+          proCached: msg.proCached ?? this.status.proCached,
+          downloadPct: msg.downloadPct ?? (msg.status === 'ready' ? 100 : this.status.downloadPct),
+          downloadedMB: msg.downloadedMB ?? this.status.downloadedMB,
+          totalMB: msg.totalMB ?? this.status.totalMB,
           loadMs: msg.loadMs ?? this.status.loadMs,
           message: msg.message || '',
         });
+        return;
+      }
+      if (msg.type === 'progress') {
+        this.emitProgress(msg);
         return;
       }
       const entry = this.pending.get(msg.id);
@@ -92,22 +129,64 @@ class KataGoClient {
     };
   }
 
-  async init() {
-    if (this.status.state === 'ready') return this.status;
-    return this.request('init');
+  async checkCache() {
+    const res = await this.request('checkCache');
+    this.emitStatus({
+      proCached: Boolean(res.proCached),
+      modelTier: res.modelTier ?? this.status.modelTier,
+      modelName: res.modelName ?? this.status.modelName,
+    });
+    return res;
   }
 
-  async selectMove(game, difficulty = 'medium') {
+  async init(modelTier = 'standard') {
+    if (this.status.state === 'ready' && this.status.modelTier === modelTier) {
+      return this.status;
+    }
+    return this.request('init', { modelTier });
+  }
+
+  async switchModel(modelTier) {
+    return this.request('switchModel', { modelTier });
+  }
+
+  async clearProCache() {
+    return this.request('clearProCache');
+  }
+
+  stopThinking() {
+    if (this.worker) {
+      this.worker.postMessage({ type: 'stopThinking' });
+    }
+  }
+
+  stopPonder() {
+    if (this.worker) {
+      this.worker.postMessage({ type: 'stopPonder' });
+    }
+  }
+
+  resetSearch() {
+    if (this.worker) {
+      this.worker.postMessage({ type: 'resetSearch' });
+    }
+  }
+
+  async selectMove(game, difficulty = 'medium', options = {}) {
     return this.request('selectMove', {
       gameState: this.serializeGame(game),
       difficulty,
+      timeBudget: options.timeBudget || 'balanced',
+      modelTier: options.modelTier || this.status.modelTier || 'standard',
+      enablePonder: options.enablePonder !== false,
     });
   }
 
-  async analyze(game, visits = 1) {
+  async analyze(game, visits = 1, modelTier = null) {
     return this.request('analyze', {
       gameState: this.serializeGame(game),
       visits,
+      modelTier: modelTier || this.status.modelTier || 'standard',
     });
   }
 }

@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLACK, WHITE, GoGame, parseAsciiBoard } from '../src/engine/goEngine.js';
-import { encodeKataGoV7, decodeKataGoOutputs } from '../src/engine/katagoFeatures.js';
-import { selectMoveWithKataGo, analyzePositionWithKataGo } from '../src/engine/katagoMcts.js';
+import { encodeKataGoV7, decodeKataGoOutputs, computePassAliveArea } from '../src/engine/katagoFeatures.js';
+import {
+  selectMoveWithKataGo,
+  analyzePositionWithKataGo,
+  MctsSearchContext,
+  getSearchBudget,
+} from '../src/engine/katagoMcts.js';
 
 test('encodeKataGoV7 populates exact spatial channels and global features', () => {
   const game = new GoGame({ size: 9, komi: 5.5 });
@@ -120,10 +125,99 @@ test('selectMoveWithKataGo runs PUCT-MCTS and respects Capture Go instant wins',
   const stdState = { board, turn: BLACK, komi: 5.5, mode: 'standard' };
   const hardRes = await selectMoveWithKataGo(stdState, mockEval, 'hard');
   assert.equal(hardRes.move.pass, false);
-  assert.equal(hardRes.visits, 24);
+  assert.equal(hardRes.visits, 36);
   assert.ok(hardRes.topMoves.length > 0);
 
   const analysis = await analyzePositionWithKataGo(stdState, mockEval, 4);
   assert.equal(analysis.visits, 4);
   assert.equal(analysis.ownershipBlack.length, 25);
+});
+
+test('computePassAliveArea returns zero in opening and detects unconditional two-eye Benson life', () => {
+  // Opening board with 1 Black stone and 1 White stone: NO group is pass-alive!
+  const opening = parseAsciiBoard([
+    '.....',
+    '.B...',
+    '.....',
+    '...W.',
+    '.....',
+  ]);
+  const openArea = computePassAliveArea(opening);
+  assert.equal(openArea.reduce((a, b) => a + b, 0), 0);
+
+  // Corner Black group with two true unconditional 1-point eyes at (0,0) and (2,0)
+  const aliveBoard = parseAsciiBoard([
+    '.B.B.',
+    'BBBB.',
+    '.....',
+    '.....',
+    '.....',
+  ]);
+  const aliveArea = computePassAliveArea(aliveBoard);
+  assert.equal(aliveArea[0 * 5 + 0], BLACK); // eye 1
+  assert.equal(aliveArea[0 * 5 + 2], BLACK); // eye 2
+  assert.equal(aliveArea[1 * 5 + 1], BLACK); // stone
+  assert.equal(aliveArea[4 * 5 + 4], 0);     // open exterior is NOT pass-alive
+});
+
+test('master difficulty supports user time budgets, tree reuse, LRU cache, and early stop', async () => {
+  const bFast = getSearchBudget(9, 'master', 'fast');
+  const bExtreme = getSearchBudget(9, 'master', 'extreme');
+  assert.ok(bExtreme.targetVisits > bFast.targetVisits);
+  assert.ok(bExtreme.timeBudgetMs > bFast.timeBudgetMs);
+
+  const game = new GoGame({ size: 5, komi: 5.5 });
+  const ctx = new MctsSearchContext(200);
+  let evalCalls = 0;
+
+  const mockEval = async (st) => {
+    evalCalls++;
+    const P = st.board.length * st.board.length;
+    const pb = new Float32Array(P);
+    pb[2 * 5 + 2] = 3.0;
+    return decodeKataGoOutputs(
+      {
+        policy_board: pb,
+        policy_pass: new Float32Array([-4.0]),
+        value_logits: new Float32Array([0.5, 0.0, -4.0]),
+        score_raw: new Float32Array([0.1, 0, 0.1, 0]),
+        ownership: new Float32Array(P).fill(0.2),
+      },
+      st
+    );
+  };
+
+  // Early stop via shouldStop() ("Move Now" button)
+  let progressTicks = 0;
+  const earlyRes = await selectMoveWithKataGo(
+    { board: game.board, turn: game.turn, komi: game.komi, mode: 'standard' },
+    mockEval,
+    'master',
+    {
+      timeBudget: 'extreme',
+      searchCtx: ctx,
+      onProgress: () => {
+        progressTicks++;
+      },
+      shouldStop: () => progressTicks >= 1,
+    }
+  );
+  assert.equal(earlyRes.move.pass, false);
+  assert.ok(earlyRes.visits >= 2 && earlyRes.visits < bExtreme.targetVisits);
+
+  // Advance game by AI move and verify tree reuse / LRU cache works cleanly
+  game.play(earlyRes.move.x, earlyRes.move.y);
+  const callsBeforeSecond = evalCalls;
+  const secondRes = await selectMoveWithKataGo(
+    { board: game.board, turn: game.turn, komi: game.komi, mode: 'standard' },
+    mockEval,
+    'master',
+    {
+      timeBudget: 'fast',
+      searchCtx: ctx,
+    }
+  );
+  assert.equal(secondRes.move.pass, false);
+  assert.ok(secondRes.visits >= 90);
+  assert.ok(evalCalls > callsBeforeSecond);
 });

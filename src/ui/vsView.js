@@ -27,13 +27,25 @@ function getDiffLabels() {
     easy: { short: t('vs.diffEasyShort'), full: t('vs.diffEasyFull') },
     medium: { short: t('vs.diffMedShort'), full: t('vs.diffMedFull') },
     hard: { short: t('vs.diffHardShort'), full: t('vs.diffHardFull') },
+    master: { short: t('vs.diffMasterShort'), full: t('vs.diffMasterFull') },
   };
+}
+
+function getTimeBudgetLabels() {
+  return [
+    { key: 'fast', label: t('vs.timeFast') },
+    { key: 'balanced', label: t('vs.timeBalanced') },
+    { key: 'deep', label: t('vs.timeDeep') },
+    { key: 'extreme', label: t('vs.timeExtreme') },
+  ];
 }
 
 export function renderVsView(root, ctx, params = {}) {
   const { store, navigate } = ctx;
   const cfg = store.vsSettings;
   if (!cfg.aiEngine) cfg.aiEngine = 'katago';
+  if (!cfg.aiTimeBudget) cfg.aiTimeBudget = 'balanced';
+  if (!cfg.aiModelTier) cfg.aiModelTier = 'standard';
 
   if (params.opponentType === 'ai' || params.opponentType === 'pvp') {
     cfg.opponentType = params.opponentType;
@@ -48,6 +60,7 @@ export function renderVsView(root, ctx, params = {}) {
   let pendingMove = null;
   let aiThinking = false;
   let analyzing = false;
+  let switchingBrain = false;
   let aiTimer = null;
   let turnEpoch = 0;
   let destroyed = false;
@@ -57,6 +70,7 @@ export function renderVsView(root, ctx, params = {}) {
   let katagoStatus = { ...katagoClient.status };
   let lastKataEval = null;
   let analysisOverlay = null;
+  let thinkProgress = null;
 
   const unsubKata = katagoClient.subscribe((st) => {
     katagoStatus = { ...st };
@@ -65,11 +79,51 @@ export function renderVsView(root, ctx, params = {}) {
     if (badge) {
       badge.outerHTML = renderKataGoStatusBadge(katagoStatus, cfg);
     }
+    const brainCard = root.querySelector('#ai-brain-card-slot');
+    if (brainCard && isAiMode() && usesKataGo()) {
+      brainCard.innerHTML = renderAiBrainCard(cfg, katagoStatus, switchingBrain, aiThinking);
+      bindBrainCardEvents();
+    }
     if (st.state === 'loading' && (aiThinking || analyzing)) {
       const msgEl = root.querySelector('#vs-msg');
       if (msgEl) msgEl.textContent = t('vs.msgKataLoading');
     }
   });
+
+  const unsubProgress = katagoClient.subscribeProgress((prog) => {
+    if (destroyed || !aiThinking) return;
+    thinkProgress = prog;
+    updateThinkProgressDOM();
+  });
+
+  function updateThinkProgressDOM() {
+    const wrap = root.querySelector('#ai-think-progress-wrap');
+    if (!wrap) return;
+    if (!aiThinking || !usesKataGo()) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    const txtEl = wrap.querySelector('#ai-think-progress-text');
+    const fillEl = wrap.querySelector('#ai-think-progress-fill');
+    if (thinkProgress && txtEl && fillEl) {
+      const sec = (thinkProgress.elapsedMs / 1000).toFixed(1);
+      const reusedStr =
+        thinkProgress.reusedVisits > 1
+          ? t('vs.thinkReused', { reused: thinkProgress.reusedVisits })
+          : '';
+      txtEl.textContent =
+        t('vs.thinkProgress', {
+          visits: thinkProgress.visits,
+          target: thinkProgress.targetVisits,
+          sec,
+        }) + reusedStr;
+      const pctByVisits = (thinkProgress.visits / Math.max(1, thinkProgress.targetVisits)) * 100;
+      const pctByTime = (thinkProgress.elapsedMs / Math.max(1, thinkProgress.timeBudgetMs)) * 100;
+      const pct = Math.max(8, Math.min(98, Math.round(Math.max(pctByVisits, pctByTime))));
+      fillEl.style.width = `${pct}%`;
+    }
+  }
 
   function isAiMode() {
     return cfg.opponentType === 'ai';
@@ -101,6 +155,8 @@ export function renderVsView(root, ctx, params = {}) {
   function cancelPendingWork() {
     turnEpoch += 1;
     pendingMove = null;
+    thinkProgress = null;
+    katagoClient.stopThinking();
     if (aiTimer) {
       clearTimeout(aiTimer);
       aiTimer = null;
@@ -132,10 +188,14 @@ export function renderVsView(root, ctx, params = {}) {
     const diffs = getDiffLabels();
     if (isAiMode() && color === aiColor()) {
       const diff = diffs[cfg.aiDifficulty] || diffs.medium;
-      const engineTag = usesKataGo() ? 'KataGo' : t('vs.fastAi');
+      const brainTag = usesKataGo()
+        ? cfg.aiModelTier === 'pro'
+          ? 'KataGo Pro'
+          : 'KataGo'
+        : t('vs.fastAi');
       return {
-        name: `${engineTag} (${diff.short})`,
-        avatar: usesKataGo() ? '🧠' : '🤖',
+        name: `${brainTag} (${diff.short})`,
+        avatar: usesKataGo() ? (cfg.aiModelTier === 'pro' ? '👑' : '🧠') : '🤖',
         label: color === BLACK ? t('vs.black') : t('vs.white'),
         isAi: true,
       };
@@ -197,9 +257,10 @@ export function renderVsView(root, ctx, params = {}) {
   let boardView = null;
 
   function maybeTriggerAiTurn() {
-    if (destroyed || showSetup || !isAiTurn() || aiThinking) return;
+    if (destroyed || showSetup || !isAiTurn() || aiThinking || switchingBrain) return;
     const myEpoch = ++turnEpoch;
     aiThinking = true;
+    thinkProgress = null;
     refereeMood = 'think';
     refereeMsg = buildTurnMessage(game, cfg);
 
@@ -207,12 +268,17 @@ export function renderVsView(root, ctx, params = {}) {
     const mascotEl = root.querySelector('#vs-mascot');
     if (msgEl) msgEl.textContent = refereeMsg;
     if (mascotEl) mascotEl.innerHTML = renderMascotSVG('think', 72);
+    updateThinkProgressDOM();
 
     if (usesKataGo()) {
       (async () => {
         try {
           const started = performance.now();
-          const res = await katagoClient.selectMove(game, cfg.aiDifficulty || 'medium');
+          const res = await katagoClient.selectMove(game, cfg.aiDifficulty || 'medium', {
+            timeBudget: cfg.aiTimeBudget || 'balanced',
+            modelTier: cfg.aiModelTier || 'standard',
+            enablePonder: true,
+          });
           if (destroyed || myEpoch !== turnEpoch || !isAiTurn()) return;
 
           const elapsed = performance.now() - started;
@@ -222,6 +288,7 @@ export function renderVsView(root, ctx, params = {}) {
           if (destroyed || myEpoch !== turnEpoch || !isAiTurn()) return;
 
           aiThinking = false;
+          thinkProgress = null;
           lastKataEval = {
             blackWinrate: res.blackWinrate,
             blackLead: res.blackLead,
@@ -229,32 +296,94 @@ export function renderVsView(root, ctx, params = {}) {
             evalMs: res.evalMs,
             backend: res.backend,
             modelName: res.modelName,
+            modelTier: res.modelTier,
           };
           handleAiChosenMove(res.move);
         } catch (err) {
           if (destroyed || myEpoch !== turnEpoch) return;
           console.warn('[KataGo] Falling back to fast heuristic AI:', err);
           aiThinking = false;
+          thinkProgress = null;
           refereeMood = 'oops';
           refereeMsg = t('vs.msgFallback');
-          const fallbackMove = chooseAiMove(game, cfg.aiDifficulty || 'medium');
+          const fallbackDiff = cfg.aiDifficulty === 'master' ? 'hard' : cfg.aiDifficulty || 'medium';
+          const fallbackMove = chooseAiMove(game, fallbackDiff);
           handleAiChosenMove(fallbackMove);
         }
       })();
       return;
     }
 
-    const delay = cfg.aiDifficulty === 'hard' ? 480 : 380;
+    const delay = cfg.aiDifficulty === 'hard' || cfg.aiDifficulty === 'master' ? 480 : 380;
     aiTimer = setTimeout(() => {
       aiTimer = null;
       if (destroyed || myEpoch !== turnEpoch || !isAiTurn()) {
         aiThinking = false;
         return;
       }
-      const move = chooseAiMove(game, cfg.aiDifficulty || 'medium');
+      const fastDiff = cfg.aiDifficulty === 'master' ? 'hard' : cfg.aiDifficulty || 'medium';
+      const move = chooseAiMove(game, fastDiff);
       aiThinking = false;
       handleAiChosenMove(move);
     }, delay);
+  }
+
+  async function handleBrainSwitch(targetTier) {
+    if (switchingBrain || aiThinking || analyzing) return;
+    const tier = targetTier === 'pro' ? 'pro' : 'standard';
+    if (tier === cfg.aiModelTier && katagoStatus.modelTier === tier && katagoStatus.state === 'ready') {
+      return;
+    }
+    switchingBrain = true;
+    sound.playClick();
+    refereeMood = 'think';
+    refereeMsg = tier === 'pro' ? t('vs.btnSwitchingBrain') : t('vs.btnSwitchingBrain');
+    renderFrame();
+
+    try {
+      const info = await katagoClient.switchModel(tier);
+      if (destroyed) return;
+      cfg.aiModelTier = info.modelTier || tier;
+      saveStore(store);
+      switchingBrain = false;
+      sound.playSuccess();
+      refereeMood = 'cheer';
+      refereeMsg =
+        cfg.aiModelTier === 'pro' ? t('vs.msgProReady') : t('vs.msgStdReady');
+      renderFrame();
+      maybeTriggerAiTurn();
+    } catch (err) {
+      if (destroyed) return;
+      switchingBrain = false;
+      cfg.aiModelTier = katagoClient.status.modelTier || 'standard';
+      saveStore(store);
+      sound.playWrong();
+      refereeMood = 'oops';
+      refereeMsg = t('vs.msgProError', { err: err?.message || err });
+      renderFrame();
+      maybeTriggerAiTurn();
+    }
+  }
+
+  async function handleClearProCache() {
+    if (switchingBrain || aiThinking || analyzing) return;
+    switchingBrain = true;
+    sound.playClick();
+    renderFrame();
+    try {
+      await katagoClient.clearProCache();
+      if (destroyed) return;
+      cfg.aiModelTier = 'standard';
+      saveStore(store);
+      switchingBrain = false;
+      refereeMood = 'happy';
+      refereeMsg = t('vs.msgCacheCleared');
+      renderFrame();
+    } catch {
+      if (destroyed) return;
+      switchingBrain = false;
+      renderFrame();
+    }
   }
 
   function handleAiChosenMove(move) {
@@ -348,8 +477,8 @@ export function renderVsView(root, ctx, params = {}) {
     renderFrame();
 
     try {
-      const visits = game.size <= 9 ? 6 : 3;
-      const res = await katagoClient.analyze(game, visits);
+      const visits = game.size <= 9 ? 8 : game.size <= 13 ? 5 : 3;
+      const res = await katagoClient.analyze(game, visits, cfg.aiModelTier || 'standard');
       if (destroyed || myEpoch !== turnEpoch) return;
       analyzing = false;
       analysisOverlay = res;
@@ -513,9 +642,22 @@ export function renderVsView(root, ctx, params = {}) {
                 </div>
               </div>
               <div class="speech-bubble" id="vs-msg">${refereeMsg}</div>
+              <div class="ai-think-progress ${aiThinking && usesKataGo() ? '' : 'hidden'}" id="ai-think-progress-wrap">
+                <div class="ai-think-progress-row">
+                  <span id="ai-think-progress-text">${t('vs.statusThinking')}</span>
+                  <button class="btn btn-amber btn-xs" id="btn-move-now">${t('vs.moveNow')}</button>
+                </div>
+                <div class="ai-think-bar"><div class="ai-think-fill" id="ai-think-progress-fill" style="width:12%"></div></div>
+              </div>
             </div>
 
             ${lastKataEval ? renderKataGoWinrateCard(lastKataEval) : ''}
+
+            ${
+              isAiMode() && usesKataGo()
+                ? `<div id="ai-brain-card-slot">${renderAiBrainCard(cfg, katagoStatus, switchingBrain, aiThinking)}</div>`
+                : ''
+            }
 
             ${
               scoringMode && score
@@ -640,6 +782,7 @@ export function renderVsView(root, ctx, params = {}) {
   function restartGame() {
     cancelPendingWork();
     sound.playClick();
+    katagoClient.resetSearch();
     game = createGameFromCfg(cfg);
     scoringMode = false;
     estimatePreview = false;
@@ -650,12 +793,66 @@ export function renderVsView(root, ctx, params = {}) {
     refereeMsg = buildTurnMessage(game, cfg);
     renderFrame();
     if (isAiMode() && usesKataGo() && katagoStatus.state === 'idle') {
-      katagoClient.init().catch(() => {});
+      katagoClient.init(cfg.aiModelTier || 'standard').catch(() => {});
     }
     maybeTriggerAiTurn();
   }
 
+  function bindBrainCardEvents() {
+    const slot = root.querySelector('#ai-brain-card-slot');
+    if (!slot) return;
+
+    slot.querySelectorAll('.diff-pill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (aiThinking || switchingBrain) return;
+        const nextDiff = btn.dataset.diff;
+        if (!nextDiff || nextDiff === cfg.aiDifficulty) return;
+        cfg.aiDifficulty = nextDiff;
+        saveStore(store);
+        sound.playClick();
+        renderFrame();
+      });
+    });
+
+    slot.querySelectorAll('.time-pill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (aiThinking || switchingBrain) return;
+        const nextBudget = btn.dataset.budget;
+        if (!nextBudget || nextBudget === cfg.aiTimeBudget) return;
+        cfg.aiTimeBudget = nextBudget;
+        saveStore(store);
+        sound.playClick();
+        renderFrame();
+      });
+    });
+
+    const btnToggleBrain = slot.querySelector('#btn-toggle-brain');
+    if (btnToggleBrain) {
+      btnToggleBrain.addEventListener('click', () => {
+        const nextTier = btnToggleBrain.dataset.targetTier || 'pro';
+        handleBrainSwitch(nextTier);
+      });
+    }
+
+    const btnClearCache = slot.querySelector('#btn-clear-pro-cache');
+    if (btnClearCache) {
+      btnClearCache.addEventListener('click', () => {
+        handleClearProCache();
+      });
+    }
+  }
+
   function bindEvents() {
+    bindBrainCardEvents();
+
+    const btnMoveNow = root.querySelector('#btn-move-now');
+    if (btnMoveNow) {
+      btnMoveNow.addEventListener('click', () => {
+        if (!aiThinking) return;
+        sound.playClick();
+        katagoClient.stopThinking();
+      });
+    }
     root.querySelector('#btn-vs-home').addEventListener('click', () => {
       cancelPendingWork();
       sound.playClick();
@@ -747,6 +944,7 @@ export function renderVsView(root, ctx, params = {}) {
           undone = game.undo();
         }
         if (undone) {
+          katagoClient.resetSearch();
           sound.playClick();
           estimatePreview = false;
           analysisOverlay = null;
@@ -924,6 +1122,8 @@ export function renderVsView(root, ctx, params = {}) {
         const opponentType = modal.querySelector('input[name="vs-opp"]:checked').value;
         const aiEngine = modal.querySelector('input[name="vs-ai-engine"]:checked')?.value || 'katago';
         const aiDifficulty = modal.querySelector('input[name="vs-ai-diff"]:checked')?.value || 'medium';
+        const aiTimeBudget = modal.querySelector('input[name="vs-ai-time"]:checked')?.value || 'balanced';
+        const aiModelTier = modal.querySelector('input[name="vs-ai-brain"]:checked')?.value || 'standard';
         const humanColor = Number(modal.querySelector('input[name="vs-human-color"]:checked')?.value || BLACK);
         const size = Number(modal.querySelector('input[name="vs-size"]:checked').value);
         const mode = modal.querySelector('input[name="vs-mode"]:checked').value;
@@ -936,10 +1136,13 @@ export function renderVsView(root, ctx, params = {}) {
         const whiteAvatar =
           modal.querySelector('#picker-white .avatar-btn.selected')?.dataset.avatar || '🦊';
 
+        const prevTier = cfg.aiModelTier || 'standard';
         Object.assign(cfg, {
           opponentType,
           aiEngine,
           aiDifficulty,
+          aiTimeBudget,
+          aiModelTier,
           humanColor,
           size,
           mode,
@@ -953,13 +1156,21 @@ export function renderVsView(root, ctx, params = {}) {
         saveStore(store);
 
         showSetup = false;
-        restartGame();
+        if (opponentType === 'ai' && aiEngine === 'katago' && aiModelTier !== prevTier) {
+          restartGame();
+          handleBrainSwitch(aiModelTier);
+        } else {
+          restartGame();
+        }
       });
     }
   }
 
-  if (isAiMode() && usesKataGo() && katagoStatus.state === 'idle') {
-    katagoClient.init().catch(() => {});
+  if (isAiMode() && usesKataGo()) {
+    katagoClient.checkCache().catch(() => {});
+    if (katagoStatus.state === 'idle') {
+      katagoClient.init(cfg.aiModelTier || 'standard').catch(() => {});
+    }
   }
 
   refereeMood = isAiTurn() ? 'think' : 'happy';
@@ -970,7 +1181,9 @@ export function renderVsView(root, ctx, params = {}) {
   return () => {
     destroyed = true;
     cancelPendingWork();
+    katagoClient.stopPonder();
     unsubKata();
+    unsubProgress();
   };
 }
 
@@ -978,9 +1191,13 @@ function renderKataGoStatusBadge(status, cfg) {
   if (cfg.opponentType === 'ai' && cfg.aiEngine === 'fast') {
     return `<span class="mini-tag amber" id="katago-status-badge">${t('vs.badgeFast')}</span>`;
   }
+  if (status.state === 'downloading') {
+    return `<span class="mini-tag amber" id="katago-status-badge">${t('vs.badgeDownloading', { pct: status.downloadPct || 0 })}</span>`;
+  }
   if (status.state === 'ready') {
     const backendLabel = status.backend === 'webgpu' ? 'WebGPU' : 'WASM';
-    return `<span class="mini-tag green" id="katago-status-badge">${t('vs.badgeReady', { backend: backendLabel })}</span>`;
+    const modelLabel = status.modelTier === 'pro' ? 'KataGo Pro' : 'KataGo';
+    return `<span class="mini-tag ${status.modelTier === 'pro' ? 'purple' : 'green'}" id="katago-status-badge">${t('vs.badgeReady', { model: modelLabel, backend: backendLabel })}</span>`;
   }
   if (status.state === 'loading') {
     return `<span class="mini-tag amber" id="katago-status-badge">${t('vs.badgeLoading')}</span>`;
@@ -989,6 +1206,106 @@ function renderKataGoStatusBadge(status, cfg) {
     return `<span class="mini-tag coral" id="katago-status-badge" title="${status.message}">${t('vs.badgeError')}</span>`;
   }
   return `<span class="mini-tag purple" id="katago-status-badge">${t('vs.badgeStandby')}</span>`;
+}
+
+function renderAiBrainCard(cfg, status, switchingBrain, aiThinking) {
+  const diffs = getDiffLabels();
+  const diffKeys = ['easy', 'medium', 'hard', 'master'];
+  const budgets = getTimeBudgetLabels();
+  const isPro = cfg.aiModelTier === 'pro';
+  const isDownloading = status.state === 'downloading';
+  const isBusy = switchingBrain || aiThinking || isDownloading;
+  const showTimeRow = cfg.aiDifficulty === 'hard' || cfg.aiDifficulty === 'master';
+
+  let brainBtnText = '';
+  let targetTier = 'pro';
+  if (isDownloading) {
+    brainBtnText = t('vs.btnDownloadingPro', {
+      pct: status.downloadPct || 0,
+      dl: status.downloadedMB || 0,
+      total: status.totalMB || 19.1,
+    });
+  } else if (switchingBrain) {
+    brainBtnText = t('vs.btnSwitchingBrain');
+  } else if (isPro) {
+    brainBtnText = t('vs.btnSwitchToStd');
+    targetTier = 'standard';
+  } else if (status.proCached) {
+    brainBtnText = t('vs.btnSwitchToPro');
+    targetTier = 'pro';
+  } else {
+    brainBtnText = t('vs.btnUpgradePro');
+    targetTier = 'pro';
+  }
+
+  return `
+    <div class="ai-brain-card card-soft ${isPro ? 'is-pro' : ''}">
+      <div class="ai-control-group">
+        <div class="ai-control-label">${t('vs.panelStrength')}</div>
+        <div class="pill-segment four-col">
+          ${diffKeys
+            .map(
+              (k) => `
+            <button type="button" class="pill-btn diff-pill-btn ${cfg.aiDifficulty === k ? 'active' : ''} ${k === 'master' ? 'master-pill' : ''}" data-diff="${k}" ${isBusy ? 'disabled' : ''}>
+              ${diffs[k].full}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      ${
+        showTimeRow
+          ? `
+        <div class="ai-control-group">
+          <div class="ai-control-label">${t('vs.panelTime')}</div>
+          <div class="pill-segment four-col compact">
+            ${budgets
+              .map(
+                (b) => `
+              <button type="button" class="pill-btn time-pill-btn ${(cfg.aiTimeBudget || 'balanced') === b.key ? 'active' : ''}" data-budget="${b.key}" ${isBusy ? 'disabled' : ''}>
+                ${b.label}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+          : ''
+      }
+
+      <div class="pro-brain-callout ${isPro ? 'active-pro' : ''}">
+        <div class="pro-brain-header">
+          <span class="pro-brain-title">⚡ ${t('vs.brainTitle')}</span>
+          <span class="mini-tag ${isPro ? 'purple' : 'blue'}">${isPro ? t('vs.brainActivePro') : t('vs.brainActiveStd')}</span>
+        </div>
+        <p class="pro-brain-guide">${isPro ? t('vs.brainGuidePro') : t('vs.brainGuideStd')}</p>
+        ${
+          isDownloading
+            ? `<div class="pro-dl-bar"><div class="pro-dl-fill" style="width:${status.downloadPct || 5}%"></div></div>`
+            : ''
+        }
+        <div class="pro-brain-actions">
+          <button
+            type="button"
+            class="btn ${isPro ? 'btn-ghost' : 'btn-pro'} btn-sm pro-switch-btn"
+            id="btn-toggle-brain"
+            data-target-tier="${targetTier}"
+            ${isBusy ? 'disabled' : ''}
+          >
+            ${brainBtnText}
+          </button>
+          ${
+            status.proCached && !isBusy
+              ? `<button type="button" class="btn-link-subtle" id="btn-clear-pro-cache">${t('vs.btnClearCache')}</button>`
+              : ''
+          }
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function renderKataGoWinrateCard(ev) {
@@ -1110,7 +1427,7 @@ function renderSetupModal(cfg) {
           </div>
 
           <label class="setup-label">${t('setup.aiDiffColor')}</label>
-          <div class="radio-cards">
+          <div class="radio-cards two-col">
             <label class="radio-card">
               <input type="radio" name="vs-ai-diff" value="easy" ${cfg.aiDifficulty === 'easy' ? 'checked' : ''} />
               <span><strong>${t('vs.diffEasyFull')}</strong><small>${t('setup.easySub')}</small></span>
@@ -1123,7 +1440,38 @@ function renderSetupModal(cfg) {
               <input type="radio" name="vs-ai-diff" value="hard" ${cfg.aiDifficulty === 'hard' ? 'checked' : ''} />
               <span><strong>${t('vs.diffHardFull')}</strong><small>${t('setup.hardSub')}</small></span>
             </label>
+            <label class="radio-card master-radio-card">
+              <input type="radio" name="vs-ai-diff" value="master" ${cfg.aiDifficulty === 'master' ? 'checked' : ''} />
+              <span><strong>${t('vs.diffMasterFull')}</strong><small>${t('setup.masterSub')}</small></span>
+            </label>
           </div>
+
+          <label class="setup-label">${t('setup.aiTimeLabel')}</label>
+          <div class="radio-cards four-col">
+            ${getTimeBudgetLabels()
+              .map(
+                (b) => `
+              <label class="radio-card compact-radio">
+                <input type="radio" name="vs-ai-time" value="${b.key}" ${(cfg.aiTimeBudget || 'balanced') === b.key ? 'checked' : ''} />
+                <span><strong>${b.label}</strong></span>
+              </label>
+            `
+              )
+              .join('')}
+          </div>
+
+          <label class="setup-label">${t('setup.aiBrainLabel')}</label>
+          <div class="radio-cards two-col">
+            <label class="radio-card">
+              <input type="radio" name="vs-ai-brain" value="standard" ${(cfg.aiModelTier || 'standard') !== 'pro' ? 'checked' : ''} />
+              <span><strong>${t('setup.brainStdTitle')}</strong><small>${t('setup.brainStdSub')}</small></span>
+            </label>
+            <label class="radio-card master-radio-card">
+              <input type="radio" name="vs-ai-brain" value="pro" ${cfg.aiModelTier === 'pro' ? 'checked' : ''} />
+              <span><strong>${t('setup.brainProTitle')}</strong><small>${t('setup.brainProSub')}</small></span>
+            </label>
+          </div>
+
           <div class="radio-cards two-col">
             <label class="radio-card">
               <input type="radio" name="vs-human-color" value="${BLACK}" ${(cfg.humanColor || BLACK) === BLACK ? 'checked' : ''} />

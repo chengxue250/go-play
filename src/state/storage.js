@@ -20,7 +20,9 @@ const DEFAULT_STATE = {
   vsSettings: {
     opponentType: 'pvp', // 'pvp' | 'ai'
     aiEngine: 'katago', // 'katago' | 'fast'
-    aiDifficulty: 'medium', // 'easy' | 'medium' | 'hard'
+    aiDifficulty: 'medium', // 'easy' | 'medium' | 'hard' | 'master'
+    aiTimeBudget: 'balanced', // 'fast' | 'balanced' | 'deep' | 'extreme'
+    aiModelTier: 'standard', // 'standard' (b10c128) | 'pro' (b15c192)
     humanColor: 1, // 1 = BLACK, 2 = WHITE
     size: 9,
     mode: 'standard', // 'standard' | 'capture'

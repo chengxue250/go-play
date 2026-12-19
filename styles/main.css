@@ -1375,6 +1375,218 @@ select {
   animation: burst 0.58s ease-out forwards;
 }
 
+/* ===== AI Strength, Thinking Progress & Dual-Brain (Plan A + B) Controls ===== */
+.ai-think-progress {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff 0%, #fff7ed 100%);
+  border: 1.5px solid rgba(108, 92, 231, 0.25);
+}
+
+.ai-think-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #4338ca;
+  margin-bottom: 6px;
+}
+
+.btn-xs {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: 999px;
+}
+
+.ai-think-bar,
+.pro-dl-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(108, 92, 231, 0.14);
+  overflow: hidden;
+}
+
+.ai-think-fill,
+.pro-dl-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6c5ce7 0%, #f59e0b 100%);
+  transition: width 0.15s ease;
+}
+
+.ai-brain-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 2px solid rgba(108, 92, 231, 0.14);
+}
+
+.ai-brain-card.is-pro {
+  border-color: rgba(124, 58, 237, 0.42);
+  background: linear-gradient(180deg, #faf5ff 0%, #ffffff 100%);
+}
+
+.ai-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-control-label {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #5b4d3c;
+  letter-spacing: 0.01em;
+}
+
+.pill-segment {
+  display: grid;
+  gap: 6px;
+}
+
+.pill-segment.four-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pill-btn {
+  appearance: none;
+  border: 1.5px solid #e5d8c5;
+  background: #fffdf9;
+  color: #4b3d2d;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 7px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.pill-btn:hover:not(:disabled) {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  transform: translateY(-1px);
+}
+
+.pill-btn.active {
+  border-color: #ff9f43;
+  background: linear-gradient(135deg, #fff3d6 0%, #ffe4b5 100%);
+  color: #7c2d12;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.22);
+}
+
+.pill-btn.master-pill.active {
+  border-color: #7c3aed;
+  background: linear-gradient(135deg, #7c3aed 0%, #ec4899 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.34);
+}
+
+.pill-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pro-brain-callout {
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb 0%, #eef2ff 100%);
+  border: 1.5px dashed rgba(124, 58, 237, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pro-brain-callout.active-pro {
+  background: linear-gradient(135deg, #f3e8ff 0%, #ede9fe 100%);
+  border-style: solid;
+  border-color: rgba(124, 58, 237, 0.55);
+}
+
+.pro-brain-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pro-brain-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #4c1d95;
+}
+
+.pro-brain-guide {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: #4b3d2d;
+}
+
+.pro-brain-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-pro {
+  background: linear-gradient(135deg, #7c3aed 0%, #db2777 100%);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 5px 14px rgba(124, 58, 237, 0.28);
+}
+
+.btn-pro:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.pro-switch-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.btn-link-subtle {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font-size: 0.76rem;
+  color: #7c6f60;
+  cursor: pointer;
+  text-decoration: underline;
+  margin-left: auto;
+}
+
+.btn-link-subtle:hover {
+  color: #dc2626;
+}
+
+.radio-cards.four-col {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.radio-card.compact-radio {
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.radio-card.compact-radio span {
+  align-items: center;
+}
+
+.radio-card.master-radio-card:has(input:checked) {
+  border-color: #7c3aed;
+  background: linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 100%);
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   .mode-grid,
@@ -1417,5 +1629,9 @@ select {
   .radio-cards,
   .players-setup-grid {
     grid-template-columns: 1fr;
+  }
+
+  .radio-cards.four-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
