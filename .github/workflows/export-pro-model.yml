@@ -2,6 +2,11 @@ name: Export KataGo Pro Model (b15c192 ONNX)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [en]
+    paths:
+      - 'scripts/export_katago_v8_onnx.py'
+      - '.github/workflows/export-pro-model.yml'
 
 permissions:
   contents: write
