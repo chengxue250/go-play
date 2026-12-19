@@ -17,6 +17,7 @@ import {
   cloneBoard,
   opponent,
 } from './goEngine.js';
+import { t } from '../i18n/i18n.js';
 
 export function coordKey(x, y) {
   return `${x},${y}`;
@@ -65,7 +66,7 @@ export class PuzzleSession {
     const wrongMsg =
       (q.wrongFeedbacks && q.wrongFeedbacks[optionIndex]) ||
       q.wrongFeedback ||
-      'Look closely at the eyes and liberties, and give it another try!';
+      t('puzzle.wrongQuiz');
     return {
       correct: false,
       feedback: wrongMsg,
@@ -92,13 +93,13 @@ export class PuzzleSession {
     if (this.status === 'judgment') {
       return {
         outcome: 'blocked_judgment',
-        message: 'Answer the Life & Death Quiz first, then play your move on the board to prove it!',
+        message: t('puzzle.blockedQuiz'),
       };
     }
     if (this.status === 'solved') {
       return {
         outcome: 'already_solved',
-        message: 'You already solved this level!',
+        message: t('puzzle.alreadySolved'),
       };
     }
 
@@ -125,7 +126,7 @@ export class PuzzleSession {
         message:
           specificWrong ||
           this.node.defaultWrong ||
-          'Not quite the best move! Count the liberties and look for the vital point!',
+          t('puzzle.defaultWrong'),
       };
     }
 
@@ -153,14 +154,14 @@ export class PuzzleSession {
           x,
           y,
           captured: evalRes.captured,
-          playerFeedback: branch.feedback || 'Great move! Watch how your opponent is forced to respond...',
+          playerFeedback: branch.feedback || t('puzzle.defaultForcedReply'),
           pendingReply: {
             x: rx,
             y: ry,
             color: oppColor,
             board: replyEval.board,
             captured: replyEval.captured,
-            replyMessage: branch.replyMessage || this.level.winMessage || 'Opponent was forced to fill their own eye — level complete!',
+            replyMessage: branch.replyMessage || this.level.winMessage || t('puzzle.defaultForcedWin'),
             nextNode: null,
             solveAfterReply: true,
             stars: this.computeStars(),
@@ -173,7 +174,7 @@ export class PuzzleSession {
         x,
         y,
         captured: evalRes.captured,
-        message: branch.feedback || this.level.winMessage || 'Awesome job! Level cleared!',
+        message: branch.feedback || this.level.winMessage || t('puzzle.defaultWin'),
         stars: this.computeStars(),
       };
     }
@@ -197,14 +198,14 @@ export class PuzzleSession {
         x,
         y,
         captured: evalRes.captured,
-        playerFeedback: branch.feedback || 'Nice move! Watch how White responds...',
+        playerFeedback: branch.feedback || t('puzzle.defaultNice'),
         pendingReply: {
           x: rx,
           y: ry,
           color: oppColor,
           board: replyEval.board,
           captured: replyEval.captured,
-          replyMessage: branch.replyMessage || 'White answered — find the winning follow-up!',
+          replyMessage: branch.replyMessage || t('puzzle.defaultReply'),
           nextNode: branch.next,
           prevBoard,
         },
@@ -218,7 +219,7 @@ export class PuzzleSession {
       x,
       y,
       captured: evalRes.captured,
-      playerFeedback: branch.feedback || 'Well done! Keep going!',
+      playerFeedback: branch.feedback || t('puzzle.defaultContinue'),
     };
   }
 
@@ -260,7 +261,7 @@ export class PuzzleSession {
     });
     return {
       level,
-      text: this.node.hint || this.level.hint || 'Count the liberties carefully and look for the vital point!',
+      text: this.node.hint || this.level.hint || t('puzzle.defaultHint'),
       targets: level >= 2 ? targets : [],
     };
   }

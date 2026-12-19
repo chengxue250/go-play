@@ -1,8 +1,8 @@
 /**
- * Adventure Mode View (Level Map + Interactive Puzzle Stage — English Edition)
+ * Adventure Mode View (Universal Bilingual zh-Hans / en)
  */
 
-import { CHAPTERS, LEVELS, getLevelById, getLevelsByChapter } from '../puzzles/levels.js';
+import { getChapters, getLevels, getLevelById, getLevelsByChapter } from '../puzzles/levels.js';
 import { PuzzleSession } from '../engine/puzzleEngine.js';
 import { GoBoardView } from './boardRenderer.js';
 import { renderMascotSVG } from './mascot.js';
@@ -13,6 +13,7 @@ import {
   getProgressSummary,
 } from '../state/storage.js';
 import { sound } from '../audio/sound.js';
+import { t } from '../i18n/i18n.js';
 
 export function renderAdventureView(root, ctx, params = {}) {
   const mode = params.view || 'map';
@@ -32,8 +33,9 @@ function renderStarsText(count) {
 function renderMap(root, ctx) {
   const { store, navigate } = ctx;
   const summary = getProgressSummary(store);
+  const chapters = getChapters();
 
-  const chapterHtml = CHAPTERS.map((ch) => {
+  const chapterHtml = chapters.map((ch) => {
     const chLevels = getLevelsByChapter(ch.id);
     const chDone = chLevels.filter((l) => (store.stars[l.id] || 0) > 0).length;
 
@@ -54,8 +56,8 @@ function renderMap(root, ctx) {
             </div>
             <div class="level-title">${lvl.title}</div>
             <div class="level-tile-bottom">
-              <span class="level-stars">${unlocked ? (stars > 0 ? renderStarsText(stars) : '☆☆☆') : '🔒 Locked'}</span>
-              ${hasQuiz ? '<span class="quiz-badge" title="Includes Life & Death Quiz">🧠 Quiz</span>' : ''}
+              <span class="level-stars">${unlocked ? (stars > 0 ? renderStarsText(stars) : '☆☆☆') : t('map.locked')}</span>
+              ${hasQuiz ? `<span class="quiz-badge">${t('map.quizBadge')}</span>` : ''}
             </div>
           </button>
         `;
@@ -68,8 +70,8 @@ function renderMap(root, ctx) {
           <div class="chapter-badge">${ch.icon}</div>
           <div class="chapter-info">
             <div class="chapter-title-row">
-              <h3>Chapter ${ch.number}: ${ch.title}</h3>
-              <span class="chapter-count">${chDone} / ${chLevels.length} Cleared</span>
+              <h3>${t('map.chapterTitle', { num: ch.number, title: ch.title })}</h3>
+              <span class="chapter-count">${t('map.cleared', { done: chDone, total: chLevels.length })}</span>
             </div>
             <p>${ch.subtitle}</p>
           </div>
@@ -83,14 +85,14 @@ function renderMap(root, ctx) {
     <div class="page-shell">
       <header class="top-bar card-soft">
         <div class="top-bar-left">
-          <button class="btn btn-ghost" id="btn-back-home">← Home</button>
-          <h2 class="top-title">🗺️ Go Quest Map</h2>
+          <button class="btn btn-ghost" id="btn-back-home">${t('nav.home')}</button>
+          <h2 class="top-title">${t('map.title')}</h2>
         </div>
         <div class="top-bar-right">
           <span class="star-pill">⭐ ${summary.totalStars} / ${summary.maxStars}</span>
-          <label class="toggle-chip compact" title="Unlock all chapters immediately for parents or teachers">
+          <label class="toggle-chip compact" title="${t('map.freeUnlockTip')}">
             <input type="checkbox" id="toggle-free-unlock" ${store.prefs.freeUnlock ? 'checked' : ''} />
-            <span>🔓 Free Select (Parent / Teacher)</span>
+            <span>${t('map.freeUnlock')}</span>
           </label>
         </div>
       </header>
@@ -123,40 +125,40 @@ function renderMap(root, ctx) {
 
 function renderStage(root, ctx, levelId) {
   const { store, navigate } = ctx;
+  const allLevels = getLevels();
+  const chapters = getChapters();
   const level = getLevelById(levelId);
-  const chapter = CHAPTERS.find((c) => c.id === level.chapterId);
-  const levelIdx = LEVELS.findIndex((l) => l.id === level.id);
-  const nextLevel = LEVELS[levelIdx + 1] || null;
-  const prevLevel = LEVELS[levelIdx - 1] || null;
+  const chapter = chapters.find((c) => c.id === level.chapterId);
+  const levelIdx = allLevels.findIndex((l) => l.id === level.id);
+  const nextLevel = allLevels[levelIdx + 1] || null;
+  const prevLevel = allLevels[levelIdx - 1] || null;
 
   const session = new PuzzleSession(level);
   let showLiberties = level.defaultShowLiberties;
-  let hintStep = 0; // 0 = none, 1 = text, 2 = board targets
+  let hintStep = 0;
   let hintTargets = [];
   let isWaitingReply = false;
   let mascotMood = 'happy';
-  let dialogueText = level.judgment
-    ? 'Before placing a stone, answer the quick Life & Death Quiz first!'
-    : level.prompt;
+  let dialogueText = level.judgment ? t('stage.quizPromptInit') : level.prompt;
 
   root.innerHTML = `
     <div class="page-shell stage-page">
       <header class="top-bar card-soft">
         <div class="top-bar-left">
-          <button class="btn btn-ghost" id="btn-to-map">← Level Map</button>
+          <button class="btn btn-ghost" id="btn-to-map">${t('nav.levelMap')}</button>
           <div class="stage-crumb">
             <span class="chapter-pill" style="background:${chapter.color}1a;color:${chapter.color}">
-              ${chapter.icon} Ch. ${chapter.number}
+              ${chapter.icon} ${t('stage.chapterPill', { num: chapter.number })}
             </span>
             <h2 class="top-title">${level.code} ${level.title}</h2>
             <span class="mini-tag amber">${level.tag}</span>
           </div>
         </div>
         <div class="top-bar-right">
-          ${prevLevel ? `<button class="btn btn-ghost btn-sm" id="btn-prev-lvl">← Prev</button>` : ''}
+          ${prevLevel ? `<button class="btn btn-ghost btn-sm" id="btn-prev-lvl">${t('nav.prev')}</button>` : ''}
           ${
             nextLevel && isLevelUnlocked(store, nextLevel.id)
-              ? `<button class="btn btn-ghost btn-sm" id="btn-next-lvl-top">Next →</button>`
+              ? `<button class="btn btn-ghost btn-sm" id="btn-next-lvl-top">${t('nav.next')}</button>`
               : ''
           }
         </div>
@@ -165,8 +167,8 @@ function renderStage(root, ctx, levelId) {
       <div class="stage-layout">
         <div class="board-column">
           <div class="board-lock-banner card-soft hidden" id="board-lock-banner">
-            <span>🧠 Complete the <strong>Life &amp; Death Quiz</strong> first, then prove it on the board!</span>
-            <button class="btn btn-ghost btn-sm" id="btn-skip-judgment">Skip Quiz &amp; Play</button>
+            <span>${t('stage.lockBanner')}</span>
+            <button class="btn btn-ghost btn-sm" id="btn-skip-judgment">${t('stage.skipQuiz')}</button>
           </div>
           <div class="board-frame card-soft">
             <div class="board-mount" id="puzzle-board-mount"></div>
@@ -174,17 +176,17 @@ function renderStage(root, ctx, levelId) {
           <div class="board-toolbar card-soft">
             <label class="toggle-chip compact">
               <input type="checkbox" id="chk-liberties" ${showLiberties ? 'checked' : ''} />
-              <span>🫧 Show Liberties</span>
+              <span>${t('stage.showLib')}</span>
             </label>
             <label class="toggle-chip compact">
               <input type="checkbox" id="chk-faces" ${store.prefs.cuteFaces ? 'checked' : ''} />
-              <span>😊 Cute Faces</span>
+              <span>${t('stage.cuteFaces')}</span>
             </label>
             <label class="toggle-chip compact">
               <input type="checkbox" id="chk-coords" ${store.prefs.showCoords ? 'checked' : ''} />
-              <span>🔢 Coords</span>
+              <span>${t('stage.coords')}</span>
             </label>
-            <button class="btn btn-ghost btn-sm" id="btn-reset-lvl">🔄 Reset</button>
+            <button class="btn btn-ghost btn-sm" id="btn-reset-lvl">${t('stage.reset')}</button>
           </div>
         </div>
 
@@ -193,8 +195,8 @@ function renderStage(root, ctx, levelId) {
             <div class="coach-header">
               <div id="mascot-slot">${renderMascotSVG(mascotMood, 78)}</div>
               <div class="coach-meta">
-                <span class="coach-name">Panda Coach · TuanTuan</span>
-                <span class="difficulty-stars">Difficulty: ${'★'.repeat(level.difficulty)}${'☆'.repeat(5 - level.difficulty)}</span>
+                <span class="coach-name">${t('stage.coachName')}</span>
+                <span class="difficulty-stars">${t('stage.difficulty')}${'★'.repeat(level.difficulty)}${'☆'.repeat(5 - level.difficulty)}</span>
               </div>
             </div>
             <div class="speech-bubble" id="dialogue-bubble">${dialogueText}</div>
@@ -203,13 +205,13 @@ function renderStage(root, ctx, levelId) {
           <div id="judgment-slot"></div>
 
           <div class="task-card card-soft">
-            <div class="task-label">🎯 Level Goal</div>
+            <div class="task-label">${t('stage.goal')}</div>
             <p class="task-prompt">${level.prompt}</p>
           </div>
 
           <div class="hint-card card-soft" id="hint-card">
             <div class="hint-actions">
-              <button class="btn btn-amber" id="btn-hint">💡 Give Me a Hint</button>
+              <button class="btn btn-amber" id="btn-hint">${t('stage.hintBtn')}</button>
             </div>
             <div class="hint-box hidden" id="hint-box"></div>
           </div>
@@ -217,19 +219,19 @@ function renderStage(root, ctx, levelId) {
           <div class="victory-card card-soft hidden" id="victory-card">
             <div class="victory-banner">
               <div class="victory-stars" id="victory-stars">⭐⭐⭐</div>
-              <h3>Awesome! Level Cleared!</h3>
+              <h3>${t('stage.winTitle')}</h3>
             </div>
             <div class="lesson-box">
-              <div class="lesson-title">📖 TuanTuan’s Go Tip</div>
+              <div class="lesson-title">${t('stage.lessonTitle')}</div>
               <p id="lesson-text">${level.lesson}</p>
             </div>
             <div class="victory-actions">
               ${
                 nextLevel
-                  ? `<button class="btn btn-primary btn-lg" id="btn-go-next">Next: ${nextLevel.code} ${nextLevel.title} →</button>`
-                  : `<button class="btn btn-primary btn-lg" id="btn-finish-all">🏆 Back to Map &amp; Trophies</button>`
+                  ? `<button class="btn btn-primary btn-lg" id="btn-go-next">${t('stage.nextLevel', { code: nextLevel.code, title: nextLevel.title })}</button>`
+                  : `<button class="btn btn-primary btn-lg" id="btn-finish-all">${t('stage.finishAll')}</button>`
               }
-              <button class="btn btn-ghost" id="btn-replay-lvl">Play Again</button>
+              <button class="btn btn-ghost" id="btn-replay-lvl">${t('stage.playAgain')}</button>
             </div>
           </div>
         </aside>
@@ -256,7 +258,7 @@ function renderStage(root, ctx, levelId) {
   boardMount.addEventListener('click', () => {
     if (session.status === 'judgment') {
       sound.playWrong();
-      setCoach('think', 'Answer the Life & Death Quiz first (or click "Skip Quiz & Play" above) to unlock the board!');
+      setCoach('think', t('stage.quizBlockedClick'));
       const card = judgmentSlot.querySelector('.judgment-card');
       if (card) {
         card.classList.remove('pulse-attention');
@@ -270,7 +272,7 @@ function renderStage(root, ctx, levelId) {
   btnSkipJudgment.addEventListener('click', () => {
     if (session.skipJudgment()) {
       sound.playClick();
-      setCoach('happy', 'Board unlocked! Go ahead and play the winning move!');
+      setCoach('happy', t('stage.quizSkipped'));
       renderJudgmentCard();
       redrawBoard();
     }
@@ -295,8 +297,8 @@ function renderStage(root, ctx, levelId) {
     if (session.judgmentAnswered) {
       judgmentSlot.innerHTML = `
         <div class="judgment-card done card-soft">
-          <div class="judgment-header">🧠 Life &amp; Death Quiz · ✅ Unlocked!</div>
-          <p class="judgment-done-note">Now play the key move on the board to prove it!</p>
+          <div class="judgment-header">${t('stage.quizDoneHeader')}</div>
+          <p class="judgment-done-note">${t('stage.quizDoneNote')}</p>
         </div>
       `;
       return;
@@ -316,7 +318,7 @@ function renderStage(root, ctx, levelId) {
 
     judgmentSlot.innerHTML = `
       <div class="judgment-card card-soft">
-        <div class="judgment-header">🧠 Step 1: Judge Life or Death</div>
+        <div class="judgment-header">${t('stage.quizStep1')}</div>
         <p class="judgment-question">${q.question}</p>
         <div class="judgment-options">${optsHtml}</div>
       </div>
@@ -381,14 +383,7 @@ function renderStage(root, ctx, levelId) {
 
     if (res.outcome === 'already_solved') return;
 
-    if (res.outcome === 'illegal') {
-      sound.playWrong();
-      boardView.flashWrong(x, y);
-      setCoach('oops', res.message);
-      return;
-    }
-
-    if (res.outcome === 'wrong') {
+    if (res.outcome === 'illegal' || res.outcome === 'wrong') {
       sound.playWrong();
       boardView.flashWrong(x, y);
       setCoach('oops', res.message);
@@ -398,7 +393,7 @@ function renderStage(root, ctx, levelId) {
     hintStep = 0;
     hintTargets = [];
     hintBox.classList.add('hidden');
-    btnHint.textContent = '💡 Give Me a Hint';
+    btnHint.textContent = t('stage.hintBtn');
 
     if (res.captured && res.captured.length > 0) {
       sound.playCapture(res.captured.length);
@@ -488,13 +483,8 @@ function renderStage(root, ctx, levelId) {
     hintBox.classList.add('hidden');
     hintCard.classList.remove('hidden');
     victoryCard.classList.add('hidden');
-    btnHint.textContent = '💡 Give Me a Hint';
-    setCoach(
-      'happy',
-      level.judgment
-        ? 'Before placing a stone, answer the quick Life & Death Quiz first!'
-        : level.prompt
-    );
+    btnHint.textContent = t('stage.hintBtn');
+    setCoach('happy', level.judgment ? t('stage.quizPromptInit') : level.prompt);
     renderJudgmentCard();
     redrawBoard();
   };
@@ -505,7 +495,7 @@ function renderStage(root, ctx, levelId) {
   btnHint.addEventListener('click', () => {
     if (session.status === 'judgment') {
       sound.playHint();
-      setCoach('think', 'Look closely at the eye shape on the board and pick the best answer above!');
+      setCoach('think', t('stage.hintQuizTip'));
       return;
     }
     if (session.status !== 'playing' || isWaitingReply) return;
@@ -517,10 +507,10 @@ function renderStage(root, ctx, levelId) {
     setCoach('think', h.text);
     if (hintStep >= 2) {
       hintTargets = h.targets;
-      btnHint.textContent = '⭐ Target Shown on Board';
+      btnHint.textContent = t('stage.hintDoneBtn');
       redrawBoard();
     } else {
-      btnHint.textContent = '⭐ Show Exact Spot on Board';
+      btnHint.textContent = t('stage.hintMoreBtn');
     }
   });
 

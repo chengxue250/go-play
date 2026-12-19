@@ -1,12 +1,5 @@
 /**
- * Two-Player & Human-vs-AI Match Arena (Local KataGo WebGPU/WASM — English Edition)
- *
- * Supports:
- * - 2-Player Local Match & Human-vs-AI (Local KataGo b10c128 NN or Fast Heuristic AI)
- * - 3 Kid-Calibrated Difficulty Levels: Beginner / Intermediate / Master (PUCT-MCTS)
- * - Live KataGo Winrate, Score Lead & On-Demand Board Analysis (Top 3 moves + Ownership Heatmap)
- * - 9x9, 13x13, 19x19 board sizes
- * - Standard Go (Area Scoring + Komi + Dead Stone Marking) & Capture Go (First to 1/3/5 captures)
+ * Two-Player & Human-vs-AI Match Arena (Universal Bilingual zh-Hans / en)
  */
 
 import {
@@ -25,14 +18,17 @@ import { GoBoardView } from './boardRenderer.js';
 import { renderMascotSVG } from './mascot.js';
 import { saveStore } from '../state/storage.js';
 import { sound } from '../audio/sound.js';
+import { t } from '../i18n/i18n.js';
 
 const AVATARS = ['🐼', '🦊', '🐰', '🦁', '🐱', '🐶', '🐸', '🐻'];
 
-const AI_DIFF_LABELS = {
-  easy: { short: 'Easy', full: '🌱 Beginner' },
-  medium: { short: 'Medium', full: '⚡ Intermediate' },
-  hard: { short: 'Master', full: '🏆 Master' },
-};
+function getDiffLabels() {
+  return {
+    easy: { short: t('vs.diffEasyShort'), full: t('vs.diffEasyFull') },
+    medium: { short: t('vs.diffMedShort'), full: t('vs.diffMedFull') },
+    hard: { short: t('vs.diffHardShort'), full: t('vs.diffHardFull') },
+  };
+}
 
 export function renderVsView(root, ctx, params = {}) {
   const { store, navigate } = ctx;
@@ -49,7 +45,7 @@ export function renderVsView(root, ctx, params = {}) {
   let scoringMode = false;
   let estimatePreview = false;
   let deadStones = new Set();
-  let pendingMove = null; // { x, y } when touch confirm-move mode is active
+  let pendingMove = null;
   let aiThinking = false;
   let analyzing = false;
   let aiTimer = null;
@@ -71,7 +67,7 @@ export function renderVsView(root, ctx, params = {}) {
     }
     if (st.state === 'loading' && (aiThinking || analyzing)) {
       const msgEl = root.querySelector('#vs-msg');
-      if (msgEl && st.message) msgEl.textContent = `🧠 ${st.message}`;
+      if (msgEl) msgEl.textContent = t('vs.msgKataLoading');
     }
   });
 
@@ -94,7 +90,6 @@ export function renderVsView(root, ctx, params = {}) {
   function isConfirmMoveEnabled() {
     if (cfg.confirmMove === true) return true;
     if (cfg.confirmMove === false) return false;
-    // Auto-enable on touch devices (iPhone / iPad) for denser 13x13 & 19x19 boards
     return isTouchDevice() && cfg.size >= 13;
   }
 
@@ -123,47 +118,73 @@ export function renderVsView(root, ctx, params = {}) {
     });
   }
 
+  function isGenericName(name) {
+    return (
+      !name ||
+      name === 'Black Player' ||
+      name === 'White Player' ||
+      name === '黑方小棋手' ||
+      name === '白方小棋手'
+    );
+  }
+
   function playerInfo(color) {
+    const diffs = getDiffLabels();
     if (isAiMode() && color === aiColor()) {
-      const diff = AI_DIFF_LABELS[cfg.aiDifficulty] || AI_DIFF_LABELS.medium;
-      const engineTag = usesKataGo() ? 'KataGo' : 'Fast AI';
+      const diff = diffs[cfg.aiDifficulty] || diffs.medium;
+      const engineTag = usesKataGo() ? 'KataGo' : t('vs.fastAi');
       return {
         name: `${engineTag} (${diff.short})`,
         avatar: usesKataGo() ? '🧠' : '🤖',
-        label: color === BLACK ? 'Black' : 'White',
+        label: color === BLACK ? t('vs.black') : t('vs.white'),
         isAi: true,
       };
     }
     if (isAiMode()) {
       const rawName = cfg.humanColor === WHITE ? cfg.whiteName : cfg.blackName;
-      const humanName =
-        !rawName || rawName === 'Black Player' || rawName === 'White Player' ? 'Player' : rawName;
+      const humanName = isGenericName(rawName) ? t('vs.defaultHuman') : rawName;
       const humanAvatar =
         (cfg.humanColor === WHITE ? cfg.whiteAvatar : cfg.blackAvatar) || '🐼';
       return {
         name: humanName,
         avatar: humanAvatar,
-        label: color === BLACK ? 'Black' : 'White',
+        label: color === BLACK ? t('vs.black') : t('vs.white'),
         isAi: false,
       };
     }
     return color === BLACK
-      ? { name: cfg.blackName || 'Black Player', avatar: cfg.blackAvatar || '🐼', label: 'Black', isAi: false }
-      : { name: cfg.whiteName || 'White Player', avatar: cfg.whiteAvatar || '🦊', label: 'White', isAi: false };
+      ? {
+          name: isGenericName(cfg.blackName) ? t('vs.defaultBlack') : cfg.blackName,
+          avatar: cfg.blackAvatar || '🐼',
+          label: t('vs.black'),
+          isAi: false,
+        }
+      : {
+          name: isGenericName(cfg.whiteName) ? t('vs.defaultWhite') : cfg.whiteName,
+          avatar: cfg.whiteAvatar || '🦊',
+          label: t('vs.white'),
+          isAi: false,
+        };
   }
 
   function buildTurnMessage(g, c) {
     const p = playerInfo(g.turn);
     if (p.isAi) {
       if (usesKataGo() && katagoStatus.state !== 'ready') {
-        return '🧠 Loading local KataGo neural network (5.8 MB, first load takes 1–3s)...';
+        return t('vs.msgKataLoading');
       }
-      return `${p.avatar} ${p.name} is thinking...`;
+      return t('vs.msgAiThinking', { avatar: p.avatar, name: p.name });
     }
     if (c.mode === 'capture') {
-      return `${p.avatar} ${p.name} (${p.label}) to play! First to capture ${c.captureGoal} ${c.captureGoal === 1 ? 'stone' : 'stones'} wins!`;
+      return t('vs.msgTurnCapture', {
+        avatar: p.avatar,
+        name: p.name,
+        side: p.label,
+        goal: c.captureGoal,
+        unit: c.captureGoal === 1 ? t('vs.stone') : t('vs.stones'),
+      });
     }
-    return `${p.avatar} ${p.name} (${p.label}) to play! Click any intersection on the board.`;
+    return t('vs.msgTurnStandard', { avatar: p.avatar, name: p.name, side: p.label });
   }
 
   function canUndoNow() {
@@ -215,7 +236,7 @@ export function renderVsView(root, ctx, params = {}) {
           console.warn('[KataGo] Falling back to fast heuristic AI:', err);
           aiThinking = false;
           refereeMood = 'oops';
-          refereeMsg = 'KataGo could not load on this browser — switched smoothly to Fast AI!';
+          refereeMsg = t('vs.msgFallback');
           const fallbackMove = chooseAiMove(game, cfg.aiDifficulty || 'medium');
           handleAiChosenMove(fallbackMove);
         }
@@ -246,10 +267,12 @@ export function renderVsView(root, ctx, params = {}) {
         deadStones = new Set();
         analysisOverlay = null;
         refereeMood = 'cheer';
-        refereeMsg = `${aiPlayer.avatar} ${aiPlayer.name} passed too! Entering scoring mode — click dead stones to mark them.`;
+        refereeMsg = t('vs.msgAiPassScore', { avatar: aiPlayer.avatar, name: aiPlayer.name });
       } else {
         refereeMood = 'think';
-        refereeMsg = `${aiPlayer.avatar} ${aiPlayer.name} passed. ` + buildTurnMessage(game, cfg);
+        refereeMsg =
+          t('vs.msgAiPass', { avatar: aiPlayer.avatar, name: aiPlayer.name }) +
+          buildTurnMessage(game, cfg);
       }
       renderFrame();
       return;
@@ -281,8 +304,13 @@ export function renderVsView(root, ctx, params = {}) {
       const n = res.captured.length;
       refereeMood = 'cheer';
       refereeMsg = res.finished
-        ? `🎉 ${mover.avatar} ${mover.name} reached ${cfg.captureGoal} captures and won Capture Go!`
-        : `Whoa! ${mover.avatar} ${mover.name} captured ${n} ${n === 1 ? 'stone' : 'stones'}! ` + buildTurnMessage(game, cfg);
+        ? t('vs.msgCaptureWin', { avatar: mover.avatar, name: mover.name, goal: cfg.captureGoal })
+        : t('vs.msgCaptureMove', {
+            avatar: mover.avatar,
+            name: mover.name,
+            n,
+            unit: n === 1 ? t('vs.stone') : t('vs.stones'),
+          }) + buildTurnMessage(game, cfg);
     } else {
       sound.playPlace();
       refereeMood = isAiTurn() ? 'think' : 'happy';
@@ -316,10 +344,7 @@ export function renderVsView(root, ctx, params = {}) {
     estimatePreview = false;
     sound.playHint();
     refereeMood = 'think';
-    refereeMsg =
-      katagoStatus.state === 'ready'
-        ? '🧠 KataGo is analyzing the position and finding the best moves...'
-        : '🧠 First-time load: fetching local KataGo model (5.8 MB)...';
+    refereeMsg = katagoStatus.state === 'ready' ? t('vs.msgAnalyzing') : t('vs.msgFirstLoad');
     renderFrame();
 
     try {
@@ -338,18 +363,22 @@ export function renderVsView(root, ctx, params = {}) {
       };
       const leadStr =
         Math.abs(res.blackLead) < 0.2
-          ? 'Even game'
+          ? t('vs.leadEven')
           : res.blackLead > 0
-            ? `Black leads by ${res.blackLead.toFixed(1)} pts`
-            : `White leads by ${Math.abs(res.blackLead).toFixed(1)} pts`;
+            ? t('vs.leadBlack', { pts: res.blackLead.toFixed(1) })
+            : t('vs.leadWhite', { pts: Math.abs(res.blackLead).toFixed(1) });
       refereeMood = 'cheer';
-      refereeMsg = `🧠 KataGo Analysis (${res.evalMs}ms · ${String(res.backend || 'wasm').toUpperCase()}): ${leadStr}! Circles 1/2/3 show top moves, and squares show predicted territory.`;
+      refereeMsg = t('vs.msgAnalysisDone', {
+        ms: res.evalMs,
+        backend: String(res.backend || 'wasm').toUpperCase(),
+        lead: leadStr,
+      });
       renderFrame();
     } catch (err) {
       if (destroyed || myEpoch !== turnEpoch) return;
       analyzing = false;
       refereeMood = 'oops';
-      refereeMsg = `KataGo analysis unavailable: ${err?.message || err}`;
+      refereeMsg = t('vs.msgAnalysisErr', { err: err?.message || err });
       renderFrame();
     }
   }
@@ -357,7 +386,8 @@ export function renderVsView(root, ctx, params = {}) {
   function renderFrame() {
     const bp = playerInfo(BLACK);
     const wp = playerInfo(WHITE);
-    const diffInfo = AI_DIFF_LABELS[cfg.aiDifficulty] || AI_DIFF_LABELS.medium;
+    const diffs = getDiffLabels();
+    const diffInfo = diffs[cfg.aiDifficulty] || diffs.medium;
     const score =
       scoringMode || estimatePreview
         ? computeAreaScore(game.board, game.komi, scoringMode ? deadStones : new Set())
@@ -367,20 +397,20 @@ export function renderVsView(root, ctx, params = {}) {
       <div class="page-shell vs-page">
         <header class="top-bar card-soft">
           <div class="top-bar-left">
-            <button class="btn btn-ghost" id="btn-vs-home">← Home</button>
-            <h2 class="top-title">${isAiMode() ? '🤖 Play vs AI' : '👥 2-Player Match'}</h2>
-            <span class="mini-tag purple">${isAiMode() ? `${usesKataGo() ? 'KataGo' : 'Fast AI'} · ${diffInfo.full}` : 'Local PvP'}</span>
+            <button class="btn btn-ghost" id="btn-vs-home">${t('nav.home')}</button>
+            <h2 class="top-title">${isAiMode() ? t('vs.titleAi') : t('vs.titlePvp')}</h2>
+            <span class="mini-tag purple">${isAiMode() ? `${usesKataGo() ? 'KataGo' : t('vs.fastAi')} · ${diffInfo.full}` : t('vs.localPvp')}</span>
             <span class="mini-tag blue">${cfg.size}×${cfg.size}</span>
             <span class="mini-tag ${cfg.mode === 'capture' ? 'coral' : 'green'}">
-              ${cfg.mode === 'capture' ? `⚡ Capture Go (${cfg.captureGoal} to win)` : `🏆 Standard (Komi ${cfg.komi})`}
+              ${cfg.mode === 'capture' ? t('vs.captureTag', { goal: cfg.captureGoal }) : t('vs.standardTag', { komi: cfg.komi })}
             </span>
             ${renderKataGoStatusBadge(katagoStatus, cfg)}
           </div>
           <div class="top-bar-right">
             <button class="btn btn-ghost btn-sm" id="btn-quick-switch-opponent">
-              ${isAiMode() ? '👥 Switch to 2-Player' : '🤖 Switch to AI'}
+              ${isAiMode() ? t('vs.switchPvp') : t('vs.switchAi')}
             </button>
-            <button class="btn btn-ghost btn-sm" id="btn-open-setup">⚙️ Settings</button>
+            <button class="btn btn-ghost btn-sm" id="btn-open-setup">${t('vs.settings')}</button>
           </div>
         </header>
 
@@ -395,19 +425,19 @@ export function renderVsView(root, ctx, params = {}) {
                     <strong>${bp.name}</strong>
                     ${
                       !game.finished && !scoringMode && game.turn === BLACK
-                        ? `<span class="turn-chip">${bp.isAi ? 'Thinking…' : 'Your Turn'}</span>`
+                        ? `<span class="turn-chip">${bp.isAi ? t('vs.thinking') : t('vs.yourTurn')}</span>`
                         : ''
                     }
                   </div>
                   <div class="player-stat">
-                    Captures: <strong>${game.captures[BLACK]}</strong>${cfg.mode === 'capture' ? ` / ${cfg.captureGoal}` : ''}
+                    ${t('vs.captures')} <strong>${game.captures[BLACK]}</strong>${cfg.mode === 'capture' ? ` / ${cfg.captureGoal}` : ''}
                   </div>
                 </div>
               </div>
 
               <div class="vs-center-pill">
                 <div class="vs-badge">VS</div>
-                <div class="move-count-pill">Move ${game.moveCount}</div>
+                <div class="move-count-pill">${t('vs.moveCount', { n: game.moveCount })}</div>
               </div>
 
               <div class="player-card white-card ${!game.finished && !scoringMode && game.turn === WHITE ? 'active-turn' : ''}">
@@ -418,12 +448,12 @@ export function renderVsView(root, ctx, params = {}) {
                     <strong>${wp.name}</strong>
                     ${
                       !game.finished && !scoringMode && game.turn === WHITE
-                        ? `<span class="turn-chip">${wp.isAi ? 'Thinking…' : 'Your Turn'}</span>`
+                        ? `<span class="turn-chip">${wp.isAi ? t('vs.thinking') : t('vs.yourTurn')}</span>`
                         : ''
                     }
                   </div>
                   <div class="player-stat">
-                    Captures: <strong>${game.captures[WHITE]}</strong>${cfg.mode === 'capture' ? ` / ${cfg.captureGoal}` : ''}
+                    ${t('vs.captures')} <strong>${game.captures[WHITE]}</strong>${cfg.mode === 'capture' ? ` / ${cfg.captureGoal}` : ''}
                   </div>
                 </div>
               </div>
@@ -437,10 +467,10 @@ export function renderVsView(root, ctx, params = {}) {
               pendingMove && !game.finished && !scoringMode
                 ? `
               <div class="confirm-move-bar card-soft" id="confirm-move-bar">
-                <span>🎯 Preview at <strong>${formatCoordLabel(pendingMove.x, pendingMove.y, game.size)}</strong> — tap again or confirm:</span>
+                <span>${t('vs.previewBar', { coord: formatCoordLabel(pendingMove.x, pendingMove.y, game.size) })}</span>
                 <div class="confirm-move-btns">
-                  <button class="btn btn-primary btn-sm" id="btn-confirm-place">✅ Place Stone</button>
-                  <button class="btn btn-ghost btn-sm" id="btn-cancel-place">✕ Cancel</button>
+                  <button class="btn btn-primary btn-sm" id="btn-confirm-place">${t('vs.placeStone')}</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-cancel-place">${t('vs.cancel')}</button>
                 </div>
               </div>
             `
@@ -450,23 +480,23 @@ export function renderVsView(root, ctx, params = {}) {
             <div class="board-toolbar card-soft">
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-lib" ${cfg.showLiberties ? 'checked' : ''} />
-                <span>🫧 Liberties</span>
+                <span>${t('vs.chkLib')}</span>
               </label>
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-confirm" ${isConfirmMoveEnabled() ? 'checked' : ''} />
-                <span>👆 Confirm Move</span>
+                <span>${t('vs.chkConfirm')}</span>
               </label>
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-faces" ${store.prefs.cuteFaces ? 'checked' : ''} />
-                <span>😊 Cute Faces</span>
+                <span>${t('vs.chkFaces')}</span>
               </label>
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-coords" ${store.prefs.showCoords ? 'checked' : ''} />
-                <span>🔢 Coords</span>
+                <span>${t('vs.chkCoords')}</span>
               </label>
               <label class="toggle-chip compact">
                 <input type="checkbox" id="vs-chk-sound" ${store.prefs.sound ? 'checked' : ''} />
-                <span>🔊 Sound</span>
+                <span>${t('vs.chkSound')}</span>
               </label>
             </div>
           </div>
@@ -476,9 +506,9 @@ export function renderVsView(root, ctx, params = {}) {
               <div class="coach-header">
                 <div id="vs-mascot">${renderMascotSVG(refereeMood, 72)}</div>
                 <div class="coach-meta">
-                  <span class="coach-name">${isAiMode() ? 'Panda Coach · TuanTuan' : 'Panda Referee · TuanTuan'}</span>
+                  <span class="coach-name">${isAiMode() ? t('vs.coachAi') : t('vs.coachPvp')}</span>
                   <span class="difficulty-stars">
-                    ${scoringMode ? 'Scoring Phase' : game.finished ? 'Game Over' : aiThinking ? 'Neural Net Thinking…' : analyzing ? 'Analyzing Board…' : 'Ready to Play'}
+                    ${scoringMode ? t('vs.statusScoring') : game.finished ? t('vs.statusOver') : aiThinking ? t('vs.statusThinking') : analyzing ? t('vs.statusAnalyzing') : t('vs.statusReady')}
                   </span>
                 </div>
               </div>
@@ -491,23 +521,23 @@ export function renderVsView(root, ctx, params = {}) {
               scoringMode && score
                 ? `
               <div class="scoring-card card-soft">
-                <h3>🏁 Final Area Scoring</h3>
-                <p class="scoring-tip">Click any dead stone group on the board to mark it removed (click again to restore). Confirm when ready!</p>
+                <h3>${t('vs.scoreTitle')}</h3>
+                <p class="scoring-tip">${t('vs.scoreTip')}</p>
                 <div class="score-grid">
                   <div class="score-box black">
                     <div class="score-title">⚫ ${bp.name}</div>
-                    <div class="score-num">${score.blackTotal} pts</div>
-                    <div class="score-detail">Stones ${score.blackStones} + Area ${score.blackTerritory}</div>
+                    <div class="score-num">${t('vs.scorePts', { n: score.blackTotal })}</div>
+                    <div class="score-detail">${t('vs.scoreDetailB', { s: score.blackStones, t: score.blackTerritory })}</div>
                   </div>
                   <div class="score-box white">
                     <div class="score-title">⚪ ${wp.name}</div>
-                    <div class="score-num">${score.whiteTotal} pts</div>
-                    <div class="score-detail">Stones ${score.whiteStones} + Area ${score.whiteTerritory} + Komi ${score.komi}</div>
+                    <div class="score-num">${t('vs.scorePts', { n: score.whiteTotal })}</div>
+                    <div class="score-detail">${t('vs.scoreDetailW', { s: score.whiteStones, t: score.whiteTerritory, k: score.komi })}</div>
                   </div>
                 </div>
                 <div class="scoring-actions">
-                  <button class="btn btn-primary btn-lg" id="btn-confirm-score">🏆 Confirm &amp; Declare Winner</button>
-                  <button class="btn btn-ghost" id="btn-cancel-score">Resume Playing</button>
+                  <button class="btn btn-primary btn-lg" id="btn-confirm-score">${t('vs.scoreConfirm')}</button>
+                  <button class="btn btn-ghost" id="btn-cancel-score">${t('vs.scoreResume')}</button>
                 </div>
               </div>
             `
@@ -520,26 +550,18 @@ export function renderVsView(root, ctx, params = {}) {
                 : `
               <div class="vs-actions-card card-soft">
                 <div class="vs-action-grid">
-                  <button class="btn btn-ghost" id="btn-undo" ${!canUndoNow() ? 'disabled' : ''}>↩️ Undo</button>
-                  <button class="btn btn-ghost" id="btn-pass" ${scoringMode || isAiTurn() || aiThinking ? 'disabled' : ''}>⏭️ Pass</button>
+                  <button class="btn btn-ghost" id="btn-undo" ${!canUndoNow() ? 'disabled' : ''}>${t('vs.btnUndo')}</button>
+                  <button class="btn btn-ghost" id="btn-pass" ${scoringMode || isAiTurn() || aiThinking ? 'disabled' : ''}>${t('vs.btnPass')}</button>
                   <button class="btn ${analysisOverlay ? 'btn-primary' : 'btn-amber'}" id="btn-katago-analyze" ${scoringMode || aiThinking || analyzing ? 'disabled' : ''}>
-                    🧠 ${analyzing ? 'Analyzing…' : analysisOverlay ? 'Hide AI Analysis' : 'KataGo Analysis'}
+                    🧠 ${analyzing ? t('vs.btnAnalyzing') : analysisOverlay ? t('vs.btnHideAnalyze') : t('vs.btnAnalyze')}
                   </button>
                   ${
                     cfg.mode === 'standard'
-                      ? `
-                    <button class="btn btn-secondary" id="btn-score" ${scoringMode || aiThinking || analyzing ? 'disabled' : ''}>🏁 Score Game</button>
-                  `
-                      : `
-                    <button class="btn btn-ghost" id="btn-restart">🔄 Restart</button>
-                  `
+                      ? `<button class="btn btn-secondary" id="btn-score" ${scoringMode || aiThinking || analyzing ? 'disabled' : ''}>${t('vs.btnScore')}</button>`
+                      : `<button class="btn btn-ghost" id="btn-restart">${t('vs.btnRestart')}</button>`
                   }
-                  <button class="btn btn-danger-soft" id="btn-resign" ${scoringMode || aiThinking ? 'disabled' : ''}>🏳️ Resign</button>
-                  ${
-                    cfg.mode === 'standard'
-                      ? `<button class="btn btn-ghost" id="btn-restart">🔄 Restart</button>`
-                      : ''
-                  }
+                  <button class="btn btn-danger-soft" id="btn-resign" ${scoringMode || aiThinking ? 'disabled' : ''}>${t('vs.btnResign')}</button>
+                  ${cfg.mode === 'standard' ? `<button class="btn btn-ghost" id="btn-restart">${t('vs.btnRestart')}</button>` : ''}
                 </div>
               </div>
             `
@@ -729,7 +751,7 @@ export function renderVsView(root, ctx, params = {}) {
           estimatePreview = false;
           analysisOverlay = null;
           refereeMood = 'think';
-          refereeMsg = 'Move undone! ' + buildTurnMessage(game, cfg);
+          refereeMsg = t('vs.msgUndone') + buildTurnMessage(game, cfg);
           renderFrame();
         }
       });
@@ -748,10 +770,12 @@ export function renderVsView(root, ctx, params = {}) {
           scoringMode = true;
           deadStones = new Set();
           refereeMood = 'cheer';
-          refereeMsg = 'Both players passed! Entering final scoring — click dead stones to mark them.';
+          refereeMsg = t('vs.msgBothPassed');
         } else {
           refereeMood = 'think';
-          refereeMsg = `${passingPlayer.avatar} ${passingPlayer.name} passed. ` + buildTurnMessage(game, cfg);
+          refereeMsg =
+            t('vs.msgPassed', { avatar: passingPlayer.avatar, name: passingPlayer.name }) +
+            buildTurnMessage(game, cfg);
         }
         renderFrame();
         maybeTriggerAiTurn();
@@ -773,7 +797,7 @@ export function renderVsView(root, ctx, params = {}) {
         analysisOverlay = null;
         deadStones = new Set();
         refereeMood = 'think';
-        refereeMsg = 'Click any dead stone groups on the board to mark them, then click Confirm!';
+        refereeMsg = t('vs.msgScoringPrompt');
         renderFrame();
       });
     }
@@ -805,8 +829,12 @@ export function renderVsView(root, ctx, params = {}) {
         sound.playSuccess();
         const winText =
           finalScore.winner === EMPTY
-            ? 'It’s a draw! What a close match!'
-            : `Congrats to ${playerInfo(finalScore.winner).avatar} ${playerInfo(finalScore.winner).name} — won by ${finalScore.diff} points!`;
+            ? t('vs.msgDraw')
+            : t('vs.msgScoreWin', {
+                avatar: playerInfo(finalScore.winner).avatar,
+                name: playerInfo(finalScore.winner).name,
+                diff: finalScore.diff,
+              });
         refereeMood = 'cheer';
         refereeMsg = winText;
         renderFrame();
@@ -823,7 +851,12 @@ export function renderVsView(root, ctx, params = {}) {
         const winner = playerInfo(res.winner);
         sound.playSuccess();
         refereeMood = 'cheer';
-        refereeMsg = `${loser.avatar} ${loser.name} resigned. ${winner.avatar} ${winner.name} wins!`;
+        refereeMsg = t('vs.msgResign', {
+          loserAvatar: loser.avatar,
+          loserName: loser.name,
+          winAvatar: winner.avatar,
+          winName: winner.name,
+        });
         renderFrame();
       });
     }
@@ -862,7 +895,7 @@ export function renderVsView(root, ctx, params = {}) {
         const isAiSelected = modal.querySelector('input[name="vs-opp"]:checked').value === 'ai';
         aiOptionsSection.classList.toggle('hidden', !isAiSelected);
         whiteSetupBox.classList.toggle('hidden', isAiSelected);
-        blackSetupLabel.textContent = isAiSelected ? '🧒 Your Name & Avatar' : '⚫ Black (First)';
+        blackSetupLabel.textContent = isAiSelected ? t('setup.yourProfile') : t('setup.blackProfile');
       };
       oppRadios.forEach((r) => r.addEventListener('change', syncOpponentUI));
 
@@ -896,8 +929,8 @@ export function renderVsView(root, ctx, params = {}) {
         const mode = modal.querySelector('input[name="vs-mode"]:checked').value;
         const komi = Number(modal.querySelector('#setup-komi').value);
         const captureGoal = Number(modal.querySelector('#setup-goal').value);
-        const blackName = modal.querySelector('#setup-black-name').value.trim() || 'Black Player';
-        const whiteName = modal.querySelector('#setup-white-name').value.trim() || 'White Player';
+        const blackName = modal.querySelector('#setup-black-name').value.trim();
+        const whiteName = modal.querySelector('#setup-white-name').value.trim();
         const blackAvatar =
           modal.querySelector('#picker-black .avatar-btn.selected')?.dataset.avatar || '🐼';
         const whiteAvatar =
@@ -943,19 +976,19 @@ export function renderVsView(root, ctx, params = {}) {
 
 function renderKataGoStatusBadge(status, cfg) {
   if (cfg.opponentType === 'ai' && cfg.aiEngine === 'fast') {
-    return `<span class="mini-tag amber" id="katago-status-badge">⚡ Fast Rule Engine</span>`;
+    return `<span class="mini-tag amber" id="katago-status-badge">${t('vs.badgeFast')}</span>`;
   }
   if (status.state === 'ready') {
     const backendLabel = status.backend === 'webgpu' ? 'WebGPU' : 'WASM';
-    return `<span class="mini-tag green" id="katago-status-badge" title="Local browser KataGo kata1-b10c128 neural net">🧠 KataGo Ready · ${backendLabel}</span>`;
+    return `<span class="mini-tag green" id="katago-status-badge">${t('vs.badgeReady', { backend: backendLabel })}</span>`;
   }
   if (status.state === 'loading') {
-    return `<span class="mini-tag amber" id="katago-status-badge">⏳ Loading KataGo…</span>`;
+    return `<span class="mini-tag amber" id="katago-status-badge">${t('vs.badgeLoading')}</span>`;
   }
   if (status.state === 'error') {
-    return `<span class="mini-tag coral" id="katago-status-badge" title="${status.message}">⚠️ KataGo Fallback</span>`;
+    return `<span class="mini-tag coral" id="katago-status-badge" title="${status.message}">${t('vs.badgeError')}</span>`;
   }
-  return `<span class="mini-tag purple" id="katago-status-badge">🧠 KataGo Standby</span>`;
+  return `<span class="mini-tag purple" id="katago-status-badge">${t('vs.badgeStandby')}</span>`;
 }
 
 function renderKataGoWinrateCard(ev) {
@@ -963,16 +996,16 @@ function renderKataGoWinrateCard(ev) {
   const wPct = 100 - bPct;
   const leadText =
     Math.abs(ev.blackLead) < 0.2
-      ? 'Even'
+      ? t('vs.leadShortEven')
       : ev.blackLead > 0
-        ? `Black +${ev.blackLead.toFixed(1)}`
-        : `White +${Math.abs(ev.blackLead).toFixed(1)}`;
+        ? t('vs.leadShortBlack', { pts: ev.blackLead.toFixed(1) })
+        : t('vs.leadShortWhite', { pts: Math.abs(ev.blackLead).toFixed(1) });
   const backend = (ev.backend || 'wasm').toUpperCase();
 
   return `
     <div class="winrate-card card-soft">
       <div class="winrate-header">
-        <span class="winrate-title">🧠 KataGo Live Winrate</span>
+        <span class="winrate-title">${t('vs.winrateTitle')}</span>
         <span class="winrate-meta">${leadText} · ${backend} · ${ev.visits}v · ${ev.evalMs}ms</span>
       </div>
       <div class="winrate-bar">
@@ -985,22 +1018,34 @@ function renderKataGoWinrateCard(ev) {
 
 function renderResultCard(result, bp, wp) {
   const winnerInfo = result.winner === BLACK ? bp : result.winner === WHITE ? wp : null;
-  let headline = '🤝 Draw Game!';
+  let headline = t('vs.resDraw');
   let detail = '';
 
   if (result.type === 'capture') {
-    headline = `🏆 ${winnerInfo.avatar} ${winnerInfo.name} Wins!`;
-    detail = `Capture Go goal reached (first to ${result.goal})! Black captured ${result.blackCaptures}, White captured ${result.whiteCaptures}.`;
+    headline = t('vs.resWin', { avatar: winnerInfo.avatar, name: winnerInfo.name });
+    detail = t('vs.resCapDetail', {
+      goal: result.goal,
+      bc: result.blackCaptures,
+      wc: result.whiteCaptures,
+    });
   } else if (result.type === 'resign') {
     const loser = result.resignedBy === BLACK ? bp : wp;
-    headline = `🏆 ${winnerInfo.avatar} ${winnerInfo.name} Wins by Resignation!`;
-    detail = `${loser.avatar} ${loser.name} resigned.`;
+    headline = t('vs.resResignWin', { avatar: winnerInfo.avatar, name: winnerInfo.name });
+    detail = t('vs.resResignDetail', { avatar: loser.avatar, name: loser.name });
   } else if (result.type === 'score') {
     const s = result.score;
     headline = winnerInfo
-      ? `🏆 ${winnerInfo.avatar} ${winnerInfo.name} Wins by ${s.diff} pts!`
-      : '🤝 It’s a Draw!';
-    detail = `Black ${s.blackTotal} (Stones ${s.blackStones} + Area ${s.blackTerritory}) vs White ${s.whiteTotal} (Stones ${s.whiteStones} + Area ${s.whiteTerritory} + Komi ${s.komi})`;
+      ? t('vs.resScoreWin', { avatar: winnerInfo.avatar, name: winnerInfo.name, diff: s.diff })
+      : t('vs.resDraw');
+    detail = t('vs.resScoreDetail', {
+      bt: s.blackTotal,
+      bs: s.blackStones,
+      ba: s.blackTerritory,
+      wt: s.whiteTotal,
+      ws: s.whiteStones,
+      wa: s.whiteTerritory,
+      k: s.komi,
+    });
   }
 
   return `
@@ -1011,8 +1056,8 @@ function renderResultCard(result, bp, wp) {
       </div>
       <p class="result-detail">${detail}</p>
       <div class="victory-actions">
-        <button class="btn btn-primary btn-lg" id="btn-rematch">🔄 Play Again</button>
-        <button class="btn btn-ghost" id="btn-result-setup">⚙️ Match Settings</button>
+        <button class="btn btn-primary btn-lg" id="btn-rematch">${t('vs.btnRematch')}</button>
+        <button class="btn btn-ghost" id="btn-result-setup">${t('vs.btnMatchSettings')}</button>
       </div>
     </div>
   `;
@@ -1021,6 +1066,8 @@ function renderResultCard(result, bp, wp) {
 function renderSetupModal(cfg) {
   const isAi = cfg.opponentType === 'ai';
   const isKata = cfg.aiEngine !== 'fast';
+  const blackDisplay = cfg.blackName || t('vs.defaultBlack');
+  const whiteDisplay = cfg.whiteName || t('vs.defaultWhite');
   const avatarBtns = (selected) =>
     AVATARS.map(
       (av) =>
@@ -1031,130 +1078,130 @@ function renderSetupModal(cfg) {
     <div class="modal-backdrop" id="setup-modal">
       <div class="modal-card card-soft">
         <div class="modal-header">
-          <h3>⚙️ Match Settings</h3>
+          <h3>${t('setup.title')}</h3>
           <button class="btn btn-ghost btn-sm" id="btn-close-setup">✕</button>
         </div>
 
         <div class="setup-section">
-          <label class="setup-label">1. Opponent Mode</label>
+          <label class="setup-label">${t('setup.sec1')}</label>
           <div class="radio-cards two-col">
             <label class="radio-card">
               <input type="radio" name="vs-opp" value="pvp" ${!isAi ? 'checked' : ''} />
-              <span><strong>👥 2-Player Local</strong><small>Play side-by-side on one screen</small></span>
+              <span><strong>${t('setup.pvpTitle')}</strong><small>${t('setup.pvpSub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-opp" value="ai" ${isAi ? 'checked' : ''} />
-              <span><strong>🤖 Play vs AI</strong><small>Local KataGo neural network</small></span>
+              <span><strong>${t('setup.aiTitle')}</strong><small>${t('setup.aiSub')}</small></span>
             </label>
           </div>
         </div>
 
         <div class="setup-section ${isAi ? '' : 'hidden'}" id="setup-ai-options">
-          <label class="setup-label">AI Engine (100% Free, Runs Locally in Browser)</label>
+          <label class="setup-label">${t('setup.aiEngine')}</label>
           <div class="radio-cards two-col">
             <label class="radio-card">
               <input type="radio" name="vs-ai-engine" value="katago" ${isKata ? 'checked' : ''} />
-              <span><strong>🧠 KataGo Neural Net (Recommended)</strong><small>Official b10c128 · WebGPU / WASM</small></span>
+              <span><strong>${t('setup.kataTitle')}</strong><small>${t('setup.kataSub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-ai-engine" value="fast" ${!isKata ? 'checked' : ''} />
-              <span><strong>⚡ Fast Rule AI</strong><small>Instant zero-download heuristic AI</small></span>
+              <span><strong>${t('setup.fastTitle')}</strong><small>${t('setup.fastSub')}</small></span>
             </label>
           </div>
 
-          <label class="setup-label">AI Strength &amp; Your Stone Color</label>
+          <label class="setup-label">${t('setup.aiDiffColor')}</label>
           <div class="radio-cards">
             <label class="radio-card">
               <input type="radio" name="vs-ai-diff" value="easy" ${cfg.aiDifficulty === 'easy' ? 'checked' : ''} />
-              <span><strong>🌱 Beginner</strong><small>Gentle &amp; winnable for new kids</small></span>
+              <span><strong>${t('vs.diffEasyFull')}</strong><small>${t('setup.easySub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-ai-diff" value="medium" ${cfg.aiDifficulty === 'medium' ? 'checked' : ''} />
-              <span><strong>⚡ Intermediate</strong><small>Solid shapes · shallow MCTS</small></span>
+              <span><strong>${t('vs.diffMedFull')}</strong><small>${t('setup.medSub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-ai-diff" value="hard" ${cfg.aiDifficulty === 'hard' ? 'checked' : ''} />
-              <span><strong>🏆 Master</strong><small>Deep PUCT-MCTS · strong tactics</small></span>
+              <span><strong>${t('vs.diffHardFull')}</strong><small>${t('setup.hardSub')}</small></span>
             </label>
           </div>
           <div class="radio-cards two-col">
             <label class="radio-card">
               <input type="radio" name="vs-human-color" value="${BLACK}" ${(cfg.humanColor || BLACK) === BLACK ? 'checked' : ''} />
-              <span><strong>⚫ Play as Black (First)</strong><small>You move first, AI plays White</small></span>
+              <span><strong>${t('setup.playBlack')}</strong><small>${t('setup.playBlackSub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-human-color" value="${WHITE}" ${cfg.humanColor === WHITE ? 'checked' : ''} />
-              <span><strong>⚪ Play as White (Second)</strong><small>AI opens as Black</small></span>
+              <span><strong>${t('setup.playWhite')}</strong><small>${t('setup.playWhiteSub')}</small></span>
             </label>
           </div>
         </div>
 
         <div class="setup-section">
-          <label class="setup-label">2. Board Size</label>
+          <label class="setup-label">${t('setup.sec2')}</label>
           <div class="radio-cards">
             <label class="radio-card">
               <input type="radio" name="vs-size" value="9" ${cfg.size === 9 ? 'checked' : ''} />
-              <span><strong>9×9 Board</strong><small>Best for kids · ~10 min game</small></span>
+              <span><strong>${t('setup.size9')}</strong><small>${t('setup.size9Sub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-size" value="13" ${cfg.size === 13 ? 'checked' : ''} />
-              <span><strong>13×13 Board</strong><small>Intermediate tactical play</small></span>
+              <span><strong>${t('setup.size13')}</strong><small>${t('setup.size13Sub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-size" value="19" ${cfg.size === 19 ? 'checked' : ''} />
-              <span><strong>19×19 Board</strong><small>Full standard tournament board</small></span>
+              <span><strong>${t('setup.size19')}</strong><small>${t('setup.size19Sub')}</small></span>
             </label>
           </div>
         </div>
 
         <div class="setup-section">
-          <label class="setup-label">3. Game Rules</label>
+          <label class="setup-label">${t('setup.sec3')}</label>
           <div class="radio-cards two-col">
             <label class="radio-card">
               <input type="radio" name="vs-mode" value="standard" ${cfg.mode === 'standard' ? 'checked' : ''} />
-              <span><strong>🏆 Standard Go</strong><small>Surround territory &amp; area scoring</small></span>
+              <span><strong>${t('setup.stdTitle')}</strong><small>${t('setup.stdSub')}</small></span>
             </label>
             <label class="radio-card">
               <input type="radio" name="vs-mode" value="capture" ${cfg.mode === 'capture' ? 'checked' : ''} />
-              <span><strong>⚡ Capture Go</strong><small>Great for beginners: first to N captures wins</small></span>
+              <span><strong>${t('setup.capTitle')}</strong><small>${t('setup.capSub')}</small></span>
             </label>
           </div>
 
           <div class="sub-rule-row ${cfg.mode === 'capture' ? 'hidden' : ''}" id="setup-komi-group">
-            <span>White Komi:</span>
+            <span>${t('setup.komiLabel')}</span>
             <select id="setup-komi" class="select-input">
-              <option value="0" ${cfg.komi === 0 ? 'selected' : ''}>0 pts (No Komi)</option>
-              <option value="5.5" ${cfg.komi === 5.5 ? 'selected' : ''}>5.5 pts (Recommended for 9×9)</option>
-              <option value="6.5" ${cfg.komi === 6.5 ? 'selected' : ''}>6.5 pts (Recommended for 13×13)</option>
-              <option value="7.5" ${cfg.komi === 7.5 ? 'selected' : ''}>7.5 pts (Standard 19×19)</option>
+              <option value="0" ${cfg.komi === 0 ? 'selected' : ''}>${t('setup.komi0')}</option>
+              <option value="5.5" ${cfg.komi === 5.5 ? 'selected' : ''}>${t('setup.komi55')}</option>
+              <option value="6.5" ${cfg.komi === 6.5 ? 'selected' : ''}>${t('setup.komi65')}</option>
+              <option value="7.5" ${cfg.komi === 7.5 ? 'selected' : ''}>${t('setup.komi75')}</option>
             </select>
           </div>
 
           <div class="sub-rule-row ${cfg.mode === 'capture' ? '' : 'hidden'}" id="setup-goal-group">
-            <span>Win Goal:</span>
+            <span>${t('setup.goalLabel')}</span>
             <select id="setup-goal" class="select-input">
-              <option value="1" ${cfg.captureGoal === 1 ? 'selected' : ''}>First to capture 1 stone</option>
-              <option value="3" ${cfg.captureGoal === 3 ? 'selected' : ''}>First to capture 3 stones</option>
-              <option value="5" ${cfg.captureGoal === 5 ? 'selected' : ''}>First to capture 5 stones</option>
+              <option value="1" ${cfg.captureGoal === 1 ? 'selected' : ''}>${t('setup.goal1')}</option>
+              <option value="3" ${cfg.captureGoal === 3 ? 'selected' : ''}>${t('setup.goal3')}</option>
+              <option value="5" ${cfg.captureGoal === 5 ? 'selected' : ''}>${t('setup.goal5')}</option>
             </select>
           </div>
         </div>
 
         <div class="setup-section players-setup-grid">
           <div class="player-setup-box">
-            <label class="setup-label" id="setup-black-label">${isAi ? '🧒 Your Name & Avatar' : '⚫ Black (First)'}</label>
-            <input type="text" id="setup-black-name" class="text-input" maxlength="16" value="${cfg.blackName}" />
+            <label class="setup-label" id="setup-black-label">${isAi ? t('setup.yourProfile') : t('setup.blackProfile')}</label>
+            <input type="text" id="setup-black-name" class="text-input" maxlength="16" value="${blackDisplay}" />
             <div class="avatar-picker" id="picker-black">${avatarBtns(cfg.blackAvatar)}</div>
           </div>
           <div class="player-setup-box ${isAi ? 'hidden' : ''}" id="setup-white-box">
-            <label class="setup-label">⚪ White (Second)</label>
-            <input type="text" id="setup-white-name" class="text-input" maxlength="16" value="${cfg.whiteName}" />
+            <label class="setup-label">${t('setup.whiteProfile')}</label>
+            <input type="text" id="setup-white-name" class="text-input" maxlength="16" value="${whiteDisplay}" />
             <div class="avatar-picker" id="picker-white">${avatarBtns(cfg.whiteAvatar)}</div>
           </div>
         </div>
 
         <div class="modal-footer">
-          <button class="btn btn-primary btn-lg" id="btn-apply-setup">🚀 Start New Match</button>
+          <button class="btn btn-primary btn-lg" id="btn-apply-setup">${t('setup.startBtn')}</button>
         </div>
       </div>
     </div>

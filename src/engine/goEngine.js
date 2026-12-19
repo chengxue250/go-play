@@ -4,6 +4,8 @@
  * Implements: groups, liberties, captures, suicide check, simple ko, undo, pass, Chinese area scoring.
  */
 
+import { t } from '../i18n/i18n.js';
+
 export const EMPTY = 0;
 export const BLACK = 1;
 export const WHITE = 2;
@@ -114,10 +116,10 @@ export function getAllGroups(board) {
 export function evaluateMove(board, x, y, color, koKey = null) {
   const size = board.length;
   if (!inBounds(size, x, y)) {
-    return { legal: false, reason: 'out_of_bounds', message: 'That spot is outside the board!' };
+    return { legal: false, reason: 'out_of_bounds', message: t('go.outOfBounds') };
   }
   if (board[y][x] !== EMPTY) {
-    return { legal: false, reason: 'occupied', message: 'There is already a stone there!' };
+    return { legal: false, reason: 'occupied', message: t('go.occupied') };
   }
 
   const next = cloneBoard(board);
@@ -147,7 +149,7 @@ export function evaluateMove(board, x, y, color, koKey = null) {
     return {
       legal: false,
       reason: 'suicide',
-      message: 'No liberties there — self-capture is not allowed (unless it captures enemy stones)!',
+      message: t('go.suicide'),
     };
   }
 
@@ -156,7 +158,7 @@ export function evaluateMove(board, x, y, color, koKey = null) {
     return {
       legal: false,
       reason: 'ko',
-      message: 'Ko rule! You cannot recapture right away — play somewhere else first!',
+      message: t('go.ko'),
     };
   }
 
@@ -233,7 +235,7 @@ export class GoGame {
 
   play(x, y, forceColor = null) {
     if (this.finished) {
-      return { legal: false, reason: 'finished', message: 'This game is already finished!' };
+      return { legal: false, reason: 'finished', message: t('go.finished') };
     }
     const color = forceColor ?? this.turn;
     const prevKey = boardToKey(this.board);
@@ -292,7 +294,7 @@ export class GoGame {
 
   pass() {
     if (this.finished) {
-      return { legal: false, reason: 'finished', message: 'This game is already finished!' };
+      return { legal: false, reason: 'finished', message: t('go.finished') };
     }
     this.history.push(this.snapshot());
     const color = this.turn;

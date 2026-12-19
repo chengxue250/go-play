@@ -3,6 +3,8 @@
  * Moods: 'happy' | 'cheer' | 'think' | 'oops'
  */
 
+import { t } from '../i18n/i18n.js';
+
 export function renderMascotSVG(mood = 'happy', size = 76) {
   const eyes = {
     happy: `
@@ -50,7 +52,7 @@ export function renderMascotSVG(mood = 'happy', size = 76) {
   };
 
   return `
-    <svg class="mascot-svg mood-${mood}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-label="Panda Coach TuanTuan">
+    <svg class="mascot-svg mood-${mood}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-label="${t('mascot.aria')}">
       <!-- Ears -->
       <circle cx="24" cy="24" r="14" fill="#2D3142"/>
       <circle cx="76" cy="24" r="14" fill="#2D3142"/>

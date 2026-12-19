@@ -1,16 +1,18 @@
 /**
- * Home Landing Screen (English Edition)
+ * Home Landing Screen (Universal Bilingual zh-Hans / en)
  */
 
 import { renderMascotSVG } from './mascot.js';
 import { getProgressSummary, getNextPlayableLevelId, saveStore } from '../state/storage.js';
 import { sound } from '../audio/sound.js';
+import { t, getLang, setLangPreference } from '../i18n/i18n.js';
 
 export function renderHomeView(root, ctx) {
   const { store, navigate } = ctx;
   const summary = getProgressSummary(store);
   const pct = Math.round((summary.completed / summary.totalLevels) * 100);
   const nextId = getNextPlayableLevelId(store);
+  const activeLang = getLang();
 
   root.innerHTML = `
     <div class="home-shell">
@@ -23,14 +25,18 @@ export function renderHomeView(root, ctx) {
             <div class="pill-row">
               <span class="rank-pill">${summary.rank.badge} ${summary.rank.title}</span>
               <span class="star-pill">⭐ ${summary.totalStars} / ${summary.maxStars}</span>
+              <div class="lang-switch" role="group" aria-label="Language">
+                <button class="lang-btn ${activeLang === 'zh' ? 'active' : ''}" data-lang="zh">中文</button>
+                <button class="lang-btn ${activeLang === 'en' ? 'active' : ''}" data-lang="en">EN</button>
+              </div>
             </div>
-            <h1 class="app-title">Kids Go Adventure</h1>
-            <p class="hero-sub">Learn Go step by step with Panda Coach TuanTuan — from counting liberties and classic captures to Life &amp; Death puzzles, then play 2-Player or local KataGo AI right in your browser!</p>
+            <h1 class="app-title">${t('app.title')}</h1>
+            <p class="hero-sub">${t('app.heroSub')}</p>
             <div class="progress-wrap">
               <div class="progress-track">
                 <div class="progress-fill" style="width:${pct}%"></div>
               </div>
-              <span class="progress-text">Quest Progress: ${summary.completed} / ${summary.totalLevels} Levels (${pct}%)</span>
+              <span class="progress-text">${t('app.questProgress', { completed: summary.completed, total: summary.totalLevels, pct })}</span>
             </div>
           </div>
         </div>
@@ -41,17 +47,17 @@ export function renderHomeView(root, ctx) {
           <div class="mode-icon-badge">🗺️</div>
           <div class="mode-body">
             <div class="mode-tags">
-              <span class="mini-tag green">5 Chapters</span>
-              <span class="mini-tag amber">24 Handcrafted Levels</span>
-              <span class="mini-tag purple">Quiz + Board Play</span>
+              <span class="mini-tag green">${t('home.tag.chapters')}</span>
+              <span class="mini-tag amber">${t('home.tag.levels')}</span>
+              <span class="mini-tag purple">${t('home.tag.quiz')}</span>
             </div>
-            <h2>Go Quest Adventure</h2>
-            <p>Step-by-step quests covering Liberties, Double Atari, Ladder, Door, Net, Snapback, True &amp; False Eyes, and classic Life &amp; Death shapes (Straight 3, Square 4, Bulky 5, Crossed 5)!</p>
+            <h2>${t('home.quest.title')}</h2>
+            <p>${t('home.quest.desc')}</p>
             <div class="mode-actions">
               <button class="btn btn-primary btn-lg" id="btn-continue-adventure">
-                ${summary.completed === 0 ? '🚀 Start Level 1-1' : `🚀 Continue (Level ${nextId})`}
+                ${summary.completed === 0 ? t('home.quest.start') : t('home.quest.continue', { id: nextId })}
               </button>
-              <button class="btn btn-ghost" id="btn-open-map">View All Levels</button>
+              <button class="btn btn-ghost" id="btn-open-map">${t('home.quest.map')}</button>
             </div>
           </div>
         </article>
@@ -60,19 +66,19 @@ export function renderHomeView(root, ctx) {
           <div class="mode-icon-badge">⚔️</div>
           <div class="mode-body">
             <div class="mode-tags">
-              <span class="mini-tag blue">9 / 13 / 19 Board</span>
-              <span class="mini-tag purple">Local KataGo AI</span>
-              <span class="mini-tag coral">Capture Go</span>
-              <span class="mini-tag green">Winrate &amp; Analysis</span>
+              <span class="mini-tag blue">${t('home.vs.tag.board')}</span>
+              <span class="mini-tag purple">${t('home.vs.tag.ai')}</span>
+              <span class="mini-tag coral">${t('home.vs.tag.capture')}</span>
+              <span class="mini-tag green">${t('home.vs.tag.analysis')}</span>
             </div>
-            <h2>2-Player &amp; KataGo AI Arena</h2>
-            <p>Play side-by-side with family or challenge the open-source <strong>KataGo Neural Network AI</strong> running 100% locally in your browser (3 kid-friendly levels, live winrate &amp; territory analysis)!</p>
+            <h2>${t('home.vs.title')}</h2>
+            <p>${t('home.vs.desc')}</p>
             <div class="mode-actions">
               <button class="btn btn-secondary btn-lg" id="btn-start-vs">
-                👥 2-Player Match
+                ${t('home.vs.pvp')}
               </button>
               <button class="btn btn-amber btn-lg" id="btn-start-ai">
-                🧠 Play KataGo AI
+                ${t('home.vs.ai')}
               </button>
             </div>
           </div>
@@ -80,22 +86,34 @@ export function renderHomeView(root, ctx) {
       </section>
 
       <footer class="home-prefs card-soft">
-        <span class="prefs-label">Kid-Friendly Preferences:</span>
+        <span class="prefs-label">${t('app.prefsLabel')}</span>
         <label class="toggle-chip">
           <input type="checkbox" id="pref-sound" ${store.prefs.sound ? 'checked' : ''} />
-          <span>🔊 Sound Effects</span>
+          <span>${t('pref.sound')}</span>
         </label>
         <label class="toggle-chip">
           <input type="checkbox" id="pref-faces" ${store.prefs.cuteFaces ? 'checked' : ''} />
-          <span>😊 Cute Stone Faces (Worried in Atari!)</span>
+          <span>${t('pref.faces')}</span>
         </label>
         <label class="toggle-chip">
           <input type="checkbox" id="pref-coords" ${store.prefs.showCoords ? 'checked' : ''} />
-          <span>🔢 Board Coordinates</span>
+          <span>${t('pref.coords')}</span>
         </label>
       </footer>
     </div>
   `;
+
+  root.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextLang = btn.dataset.lang;
+      if (nextLang === activeLang) return;
+      store.prefs.lang = nextLang;
+      setLangPreference(nextLang);
+      saveStore(store);
+      sound.playClick();
+      renderHomeView(root, ctx);
+    });
+  });
 
   root.querySelector('#btn-continue-adventure').addEventListener('click', () => {
     sound.playClick();

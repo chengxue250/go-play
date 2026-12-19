@@ -21,6 +21,7 @@ import {
   getStarPoints,
   evaluateMove,
 } from '../engine/goEngine.js';
+import { t } from '../i18n/i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COL_LABELS = 'ABCDEFGHJKLMNOPQRST'; // Standard Go omits 'I'
@@ -74,7 +75,7 @@ export class GoBoardView {
       class: 'go-board-svg',
       viewBox: `0 0 ${total} ${total}`,
       role: 'application',
-      'aria-label': `${size}x${size} Go board`,
+      'aria-label': t('board.aria', { size }),
     });
 
     // Defs: wood gradient, stone radial gradients, soft shadows

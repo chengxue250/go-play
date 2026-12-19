@@ -1,14 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, CHAPTERS } from '../src/puzzles/levels.js';
+import { LEVELS, CHAPTERS, getLevels, getChapters } from '../src/puzzles/levels.js';
 import { PuzzleSession } from '../src/engine/puzzleEngine.js';
 import { getAllGroups, parseAsciiBoard, evaluateMove, opponent } from '../src/engine/goEngine.js';
 
-test('all 24 levels exist across 5 chapters with unique IDs', () => {
+test('all 24 levels exist across 5 chapters with unique IDs in both EN and ZH', () => {
   assert.equal(CHAPTERS.length, 5);
   assert.equal(LEVELS.length, 24);
   const ids = new Set(LEVELS.map((l) => l.id));
   assert.equal(ids.size, LEVELS.length);
+
+  const zhChapters = getChapters('zh');
+  const zhLevels = getLevels('zh');
+  assert.equal(zhChapters.length, 5);
+  assert.equal(zhLevels.length, 24);
+  assert.match(zhChapters[0].title, /气/);
+  assert.match(zhLevels[0].title, /吃掉/);
+  assert.match(zhLevels[23].judgment.question, /刀把五/);
 });
 
 test('every puzzle starts with valid board and zero dead initial groups', () => {

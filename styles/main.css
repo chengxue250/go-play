@@ -187,6 +187,34 @@ select {
   color: #b45309;
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  background: #f5ead6;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.lang-btn {
+  border: none;
+  background: transparent;
+  color: #6b5335;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.lang-btn.active {
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 2px 5px rgba(120, 74, 24, 0.12);
+}
+
 .mini-tag {
   display: inline-flex;
   align-items: center;

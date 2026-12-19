@@ -3,13 +3,15 @@
  */
 
 import { LEVELS } from '../puzzles/levels.js';
+import { t } from '../i18n/i18n.js';
 
-const STORAGE_KEY = 'kids_go_adventure_en_v1';
+const STORAGE_KEY = 'kids_go_adventure_universal_v1';
 
 const DEFAULT_STATE = {
   prefsVersion: 2,
   stars: {}, // { [levelId]: 1 | 2 | 3 }
   prefs: {
+    lang: 'auto', // 'auto' | 'zh' | 'en'
     sound: true,
     cuteFaces: false,
     showCoords: false,
@@ -24,8 +26,8 @@ const DEFAULT_STATE = {
     mode: 'standard', // 'standard' | 'capture'
     captureGoal: 3,
     komi: 5.5,
-    blackName: 'Black Player',
-    whiteName: 'White Player',
+    blackName: '',
+    whiteName: '',
     blackAvatar: '🐼',
     whiteAvatar: '🦊',
     showLiberties: true,
@@ -101,11 +103,11 @@ export function getProgressSummary(state) {
     totalStars += s;
   }
 
-  let rank = { title: 'Go Sprout', badge: '🌱' };
-  if (completed >= 24) rank = { title: 'Go Champion', badge: '👑' };
-  else if (completed >= 18) rank = { title: 'Life & Death Master', badge: '🏆' };
-  else if (completed >= 12) rank = { title: 'Eye-Maker Prodigy', badge: '🌟' };
-  else if (completed >= 5) rank = { title: 'Capture Explorer', badge: '⚡' };
+  let rank = { title: t('rank.1'), badge: '🌱' };
+  if (completed >= 24) rank = { title: t('rank.5'), badge: '👑' };
+  else if (completed >= 18) rank = { title: t('rank.4'), badge: '🏆' };
+  else if (completed >= 12) rank = { title: t('rank.3'), badge: '🌟' };
+  else if (completed >= 5) rank = { title: t('rank.2'), badge: '⚡' };
 
   return { completed, totalLevels, totalStars, maxStars, rank };
 }

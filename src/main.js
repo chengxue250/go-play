@@ -5,11 +5,13 @@
 import { loadStore } from './state/storage.js';
 import { sound } from './audio/sound.js';
 import { initNativeIos } from './native/iosBridge.js';
+import { setLangPreference } from './i18n/i18n.js';
 import { renderHomeView } from './ui/homeView.js';
 import { renderAdventureView } from './ui/adventureView.js';
 import { renderVsView } from './ui/vsView.js';
 
 const store = loadStore();
+setLangPreference(store.prefs.lang || 'auto');
 sound.setEnabled(store.prefs.sound);
 initNativeIos();
 

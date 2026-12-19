@@ -8,6 +8,8 @@
  */
 
 import { BLACK } from '../engine/goEngine.js';
+import { getLang } from '../i18n/i18n.js';
+import { CHAPTERS_ZH, LEVELS_ZH } from './levels_zh.js';
 
 export const CHAPTERS = [
   {
@@ -1199,10 +1201,71 @@ export const LEVELS = [
   },
 ];
 
-export function getLevelById(id) {
-  return LEVELS.find((l) => l.id === id) || LEVELS[0];
+function mergeTreeText(baseNode, zhNode) {
+  if (!baseNode || !zhNode) return baseNode;
+  const merged = { ...baseNode };
+  if (zhNode.hint) merged.hint = zhNode.hint;
+  if (zhNode.defaultWrong) merged.defaultWrong = zhNode.defaultWrong;
+  if (zhNode.wrongMoves) merged.wrongMoves = { ...(baseNode.wrongMoves || {}), ...zhNode.wrongMoves };
+  if (baseNode.moves && zhNode.moves) {
+    merged.moves = {};
+    for (const [k, br] of Object.entries(baseNode.moves)) {
+      const zbr = zhNode.moves[k];
+      if (!zbr) {
+        merged.moves[k] = br;
+      } else {
+        merged.moves[k] = {
+          ...br,
+          ...(zbr.feedback ? { feedback: zbr.feedback } : {}),
+          ...(zbr.replyMessage ? { replyMessage: zbr.replyMessage } : {}),
+          ...(br.next && zbr.next ? { next: mergeTreeText(br.next, zbr.next) } : {}),
+        };
+      }
+    }
+  }
+  return merged;
 }
 
-export function getLevelsByChapter(chapterId) {
-  return LEVELS.filter((l) => l.chapterId === chapterId);
+export function getChapters(lang = getLang()) {
+  if (lang !== 'zh') return CHAPTERS;
+  return CHAPTERS.map((ch) => {
+    const zh = CHAPTERS_ZH[ch.id];
+    return zh ? { ...ch, title: zh.title, subtitle: zh.subtitle } : ch;
+  });
+}
+
+export function getLevels(lang = getLang()) {
+  if (lang !== 'zh') return LEVELS;
+  return LEVELS.map((lvl) => {
+    const zh = LEVELS_ZH[lvl.id];
+    if (!zh) return lvl;
+    return {
+      ...lvl,
+      title: zh.title,
+      tag: zh.tag,
+      prompt: zh.prompt,
+      hint: zh.hint,
+      lesson: zh.lesson,
+      judgment:
+        lvl.judgment && zh.judgment
+          ? {
+              ...lvl.judgment,
+              question: zh.judgment.question,
+              options: zh.judgment.options,
+              correctFeedback: zh.judgment.correctFeedback,
+              wrongFeedback: zh.judgment.wrongFeedback,
+            }
+          : lvl.judgment,
+      tree: mergeTreeText(lvl.tree, zh.tree),
+    };
+  });
+}
+
+export function getLevelById(id, lang = getLang()) {
+  const list = getLevels(lang);
+  return list.find((l) => l.id === id) || list[0];
+}
+
+export function getLevelsByChapter(chapterId, lang = getLang()) {
+  return getLevels(lang).filter((l) => l.chapterId === chapterId);
 }
