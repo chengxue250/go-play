@@ -1,12 +1,13 @@
 /**
  * Cloudflare Worker for Kids Go Adventure (https://go.danielsgarden.work)
  *
- * Serves the English edition of Kids Go Adventure (pinned to immutable Git commit)
+ * Serves the Universal Bilingual edition of Kids Go Adventure (pinned to immutable Git commit)
  * through Cloudflare's global Edge Cache with strict path allowlisting, proper MIME types,
- * and automatic CDN failover.
+ * Apple App Store /privacy and /support routes, and CORS-enabled edge proxying for the
+ * optional Pro KataGo ONNX model (kata1-b15c192, ~19.1 MB).
  */
 
-const COMMIT = 'b45d6c4';
+const COMMIT = '0362358';
 const ORT_VERSION = '1.31.1';
 const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 
@@ -15,8 +16,14 @@ const UPSTREAMS = [
   `https://raw.githubusercontent.com/chengxue250/go-play/${COMMIT}`,
 ];
 
+const PRO_MODEL_PATH = '/models/katago_b15c192_fp16.onnx';
+const PRO_MODEL_UPSTREAM =
+  'https://github.com/chengxue250/go-play/releases/download/models-v1/katago_b15c192_fp16.onnx';
+
 const ALLOWED_FILES = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
+  ['/privacy.html', 'text/html; charset=utf-8'],
+  ['/support.html', 'text/html; charset=utf-8'],
   ['/styles/main.css', 'text/css; charset=utf-8'],
   ['/src/main.js', 'text/javascript; charset=utf-8'],
   ['/src/audio/sound.js', 'text/javascript; charset=utf-8'],
@@ -27,7 +34,10 @@ const ALLOWED_FILES = new Map([
   ['/src/engine/katagoMcts.js', 'text/javascript; charset=utf-8'],
   ['/src/engine/katagoWorker.js', 'text/javascript; charset=utf-8'],
   ['/src/engine/puzzleEngine.js', 'text/javascript; charset=utf-8'],
+  ['/src/i18n/i18n.js', 'text/javascript; charset=utf-8'],
+  ['/src/native/iosBridge.js', 'text/javascript; charset=utf-8'],
   ['/src/puzzles/levels.js', 'text/javascript; charset=utf-8'],
+  ['/src/puzzles/levels_zh.js', 'text/javascript; charset=utf-8'],
   ['/src/state/storage.js', 'text/javascript; charset=utf-8'],
   ['/src/ui/adventureView.js', 'text/javascript; charset=utf-8'],
   ['/src/ui/boardRenderer.js', 'text/javascript; charset=utf-8'],
@@ -35,6 +45,14 @@ const ALLOWED_FILES = new Map([
   ['/src/ui/mascot.js', 'text/javascript; charset=utf-8'],
   ['/src/ui/vsView.js', 'text/javascript; charset=utf-8'],
   ['/models/katago_b10c128_fp16.onnx', 'application/octet-stream'],
+]);
+
+const ROUTE_ALIASES = new Map([
+  ['/', '/index.html'],
+  ['/privacy', '/privacy.html'],
+  ['/privacy/', '/privacy.html'],
+  ['/support', '/support.html'],
+  ['/support/', '/support.html'],
 ]);
 
 async function fetchFromUpstreams(pathname) {
@@ -54,20 +72,78 @@ async function fetchFromUpstreams(pathname) {
 
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const rawPath = url.pathname;
+
+    // Handle CORS preflight cleanly for ONNX model downloads (iOS app + cross-origin web)
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+          'Access-Control-Max-Age': '86400',
+        },
+      });
+    }
+
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405 });
     }
 
-    const url = new URL(request.url);
-    const pathname = url.pathname === '/' ? '/index.html' : url.pathname;
+    const cache = caches.default;
+
+    // Special route: Pro KataGo ONNX model (19.1 MB) streamed & edge-cached with CORS
+    if (rawPath === PRO_MODEL_PATH) {
+      const proCacheKey = new Request('https://go.danielsgarden.work/__pro_v1/katago_b15c192_fp16.onnx', {
+        method: 'GET',
+      });
+      const cached = await cache.match(proCacheKey);
+      if (cached) {
+        if (request.method === 'HEAD') {
+          return new Response(null, { status: cached.status, headers: cached.headers });
+        }
+        return cached;
+      }
+
+      const upstream = await fetch(PRO_MODEL_UPSTREAM, {
+        redirect: 'follow',
+        cf: { cacheEverything: true, cacheTtl: 86400 * 30 },
+      });
+      if (!upstream.ok) {
+        return new Response('Pro model temporarily unavailable', { status: 502 });
+      }
+
+      const headers = new Headers();
+      headers.set('Content-Type', 'application/octet-stream');
+      const cl = upstream.headers.get('content-length');
+      if (cl) headers.set('Content-Length', cl);
+      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      headers.set('Access-Control-Allow-Origin', '*');
+      headers.set('X-Content-Type-Options', 'nosniff');
+
+      if (request.method === 'HEAD') {
+        ctx.waitUntil(
+          cache.put(proCacheKey, new Response(upstream.body, { status: 200, headers })).catch(() => {})
+        );
+        return new Response(null, { status: 200, headers });
+      }
+
+      const [clientStream, cacheStream] = upstream.body.tee();
+      ctx.waitUntil(
+        cache.put(proCacheKey, new Response(cacheStream, { status: 200, headers })).catch(() => {})
+      );
+      return new Response(clientStream, { status: 200, headers });
+    }
+
+    const pathname = ROUTE_ALIASES.get(rawPath) || rawPath;
     const contentType = ALLOWED_FILES.get(pathname);
 
     if (!contentType) {
       return new Response('Not Found', { status: 404 });
     }
 
-    const cache = caches.default;
-    const cacheKey = new Request(`https://go.danielsgarden.work/__v2/${COMMIT}${pathname}`, {
+    const cacheKey = new Request(`https://go.danielsgarden.work/__v3/${COMMIT}${pathname}`, {
       method: 'GET',
     });
 
@@ -88,13 +164,18 @@ export default {
     headers.set('Content-Type', contentType);
     headers.set(
       'Cache-Control',
-      pathname === '/index.html'
+      pathname === '/index.html' || pathname === '/privacy.html' || pathname === '/support.html'
         ? 'public, max-age=300'
         : 'public, max-age=31536000, immutable'
     );
     headers.set('X-Content-Type-Options', 'nosniff');
+    if (pathname.endsWith('.onnx')) {
+      headers.set('Access-Control-Allow-Origin', '*');
+      const cl = upstream.headers.get('content-length');
+      if (cl) headers.set('Content-Length', cl);
+    }
 
-    // Text/JS/CSS files (< 50 KB): buffer cleanly to avoid stream-tee deadlocks
+    // Text/JS/CSS files: buffer cleanly to avoid stream-tee deadlocks
     if (pathname !== '/models/katago_b10c128_fp16.onnx') {
       let text = await upstream.text();
       if (pathname === '/src/engine/katagoWorker.js') {
