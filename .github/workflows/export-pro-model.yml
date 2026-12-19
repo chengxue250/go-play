@@ -31,7 +31,12 @@ jobs:
 
       - name: Export and verify katago_b15c192_fp16.onnx
         run: |
+          curl -fSL --retry 3 \
+            "https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b15c192-s1672170752-d466197061.txt.gz" \
+            -o /tmp/kata1-b15c192.txt.gz
+          ls -lh /tmp/kata1-b15c192.txt.gz
           python scripts/export_katago_v8_onnx.py \
+            --input /tmp/kata1-b15c192.txt.gz \
             --output katago_b15c192_fp16.onnx
           ls -lh katago_b15c192_fp16.onnx
           sha256sum katago_b15c192_fp16.onnx > katago_b15c192_fp16.onnx.sha256
