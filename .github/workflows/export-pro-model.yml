@@ -1,0 +1,50 @@
+name: Export KataGo Pro Model (b15c192 ONNX)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export-pro-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyTorch CPU + ONNX + ONNX Runtime
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            torch==2.6.0+cpu numpy onnx onnxruntime
+
+      - name: Export and verify katago_b15c192_fp16.onnx
+        run: |
+          python scripts/export_katago_v8_onnx.py \
+            --output katago_b15c192_fp16.onnx
+          ls -lh katago_b15c192_fp16.onnx
+          sha256sum katago_b15c192_fp16.onnx > katago_b15c192_fp16.onnx.sha256
+          cat katago_b15c192_fp16.onnx.sha256
+
+      - name: Publish to GitHub Release models-v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view models-v1 >/dev/null 2>&1; then
+            gh release upload models-v1 \
+              katago_b15c192_fp16.onnx \
+              katago_b15c192_fp16.onnx.sha256 \
+              --clobber
+          else
+            gh release create models-v1 \
+              katago_b15c192_fp16.onnx \
+              katago_b15c192_fp16.onnx.sha256 \
+              --title "KataGo Pro Neural Network Weights (v1)" \
+              --notes "Official MIT KataGo v8 network \`kata1-b15c192-s1672170752-d466197061\` exported to dynamic-spatial Weight-Only FP16->FP32 ONNX for Kids Go Adventure (9x9 / 13x13 / 19x19, WebGPU + WASM + iOS)."
+          fi
