@@ -41,7 +41,7 @@
   2-PLAYER & OFFLINE KATAGO AI ARENA
   • Play side-by-side with family on 9×9, 13×13, or 19×19 boards.
   • Beginner-friendly Capture Go (first to 1, 3, or 5 captures) or Standard Go with interactive Area Scoring & dead-stone marking.
-  • Challenge the open-source KataGo (b10c128) neural-network AI running 100% locally offline — with Beginner, Intermediate, and Master levels, live winrate bar, and on-demand move/territory analysis!
+  • Challenge the open-source KataGo neural-network AI running 100% locally offline (built-in b10c128 + optional downloadable Pro b15c192 cached offline) — with 4 strength tiers up to Grandmaster, customizable thinking time, live winrate bar, and on-demand move/territory analysis!
 
   KID-SAFE & DESIGNED FOR iPHONE AND iPAD
   • Tap-to-Confirm anti-misclick preview for smaller screens and dense boards.
@@ -75,7 +75,7 @@
   【双人对弈 & 纯本地离线 KataGo AI】
   • 支持 9×9、13×13、19×19 三种棋盘，亲子/好友同屏畅玩。
   • 专为儿童提供「吃子大赛（先提 1/3/5 子胜）」与「标准围地赛（自动中国数子点目）」。
-  • 内置开源 KataGo（b10c128）神经网络引擎，100% 设备本地离线算棋，提供启蒙/进阶/高手三档棋力、实时胜率条与一键局势分析！
+  • 内置开源 KataGo 神经网络引擎（默认内置 b10c128 + 可选一键下载离线缓存 Pro 职业强化大脑 b15c192），提供启蒙/进阶/高手/宗师（超级难）四档棋力、自定义思考时间、实时胜率条与一键局势分析！
 
   【贴心细节 · 纯净安全】
   • 触屏防误触「二次确认落子」预览、原声木质落子音效与 iOS 轻触震动反馈。
@@ -90,7 +90,7 @@
 ```
 Kids Go Adventure is a 100% offline educational Go (Weiqi) learning & board game app.
 - No login, no backend servers, no ads, and no in-app purchases.
-- The open-source KataGo neural network (MIT License) runs entirely locally on-device inside WKWebView (WASM/WebGPU) with all model weights bundled offline.
+- The open-source KataGo neural network (MIT License) runs entirely locally on-device inside WKWebView (WASM/WebGPU) with standard model weights (b10c128) bundled offline, plus an optional one-click Pro model (b15c192, MIT License) cached locally on-device.
 - Supports both English and Simplified Chinese automatically based on iOS system language (plus an in-app 中文/EN toggle on the Home screen).
 - Parents/teachers can toggle "Free Select" on the Go Quest Map to preview any of the 24 levels immediately.
 ```
