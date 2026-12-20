@@ -7,7 +7,7 @@
  * optional Pro KataGo ONNX model (kata1-b15c192, ~19.1 MB).
  */
 
-const COMMIT = '3a9bfe3';
+const COMMIT = '3bd38eb';
 const ORT_VERSION = '1.31.1';
 const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 
