@@ -29,6 +29,9 @@ const PRO_MODEL_URLS = [
 ];
 const PRO_CACHE_NAME = 'kids-go-katago-models-v1';
 const PRO_CACHE_KEY = 'https://kids-go-local-cache/katago_b15c192_fp16.onnx';
+const PRO_IDB_NAME = 'kids-go-katago-models-idb';
+const PRO_IDB_STORE = 'models';
+const PRO_IDB_KEY = 'katago_b15c192_fp16';
 
 const MODEL_META = {
   standard: {
@@ -64,62 +67,164 @@ let ponderToken = 0;
 let ponderTimer = null;
 const MAX_PONDER_VISITS = 320;
 
-async function isProModelCached() {
-  if (typeof caches === 'undefined') return false;
+function openModelIdb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const req = indexedDB.open(PRO_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(PRO_IDB_STORE)) {
+        db.createObjectStore(PRO_IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
+  });
+}
+
+async function idbHasProModel() {
   try {
-    const cache = await caches.open(PRO_CACHE_NAME);
-    const match = await cache.match(PRO_CACHE_KEY);
-    return Boolean(match);
+    const db = await openModelIdb();
+    try {
+      return await new Promise((resolve) => {
+        const tx = db.transaction(PRO_IDB_STORE, 'readonly');
+        const req = tx.objectStore(PRO_IDB_STORE).count(PRO_IDB_KEY);
+        req.onsuccess = () => resolve((req.result || 0) > 0);
+        req.onerror = () => resolve(false);
+      });
+    } finally {
+      db.close();
+    }
   } catch {
     return false;
   }
 }
 
-async function readProModelFromCache() {
-  if (typeof caches === 'undefined') return null;
+async function idbReadProModel() {
   try {
-    const cache = await caches.open(PRO_CACHE_NAME);
-    const match = await cache.match(PRO_CACHE_KEY);
-    if (!match) return null;
-    const buf = await match.arrayBuffer();
-    if (buf.byteLength < 5 * 1024 * 1024) return null;
-    return new Uint8Array(buf);
+    const db = await openModelIdb();
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const tx = db.transaction(PRO_IDB_STORE, 'readonly');
+        const req = tx.objectStore(PRO_IDB_STORE).get(PRO_IDB_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+      if (!data) return null;
+      const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+      return bytes.byteLength >= 5 * 1024 * 1024 ? bytes : null;
+    } finally {
+      db.close();
+    }
   } catch {
     return null;
   }
 }
 
-async function writeProModelToCache(bytes) {
-  if (typeof caches === 'undefined') return;
+async function idbWriteProModel(bytes) {
+  const db = await openModelIdb();
   try {
-    const cache = await caches.open(PRO_CACHE_NAME);
-    await cache.put(
-      PRO_CACHE_KEY,
-      new Response(bytes, {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'Content-Length': String(bytes.byteLength),
-        },
-      })
-    );
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PRO_IDB_STORE, 'readwrite');
+      tx.objectStore(PRO_IDB_STORE).put(bytes, PRO_IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function idbDeleteProModel() {
+  try {
+    const db = await openModelIdb();
+    try {
+      await new Promise((resolve) => {
+        const tx = db.transaction(PRO_IDB_STORE, 'readwrite');
+        tx.objectStore(PRO_IDB_STORE).delete(PRO_IDB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function isProModelCached() {
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(PRO_CACHE_NAME);
+      const match = await cache.match(PRO_CACHE_KEY);
+      if (match) return true;
+    } catch {
+      // fall through to IndexedDB (required on iOS WKWebView capacitor://localhost)
+    }
+  }
+  return idbHasProModel();
+}
+
+async function readProModelFromCache() {
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(PRO_CACHE_NAME);
+      const match = await cache.match(PRO_CACHE_KEY);
+      if (match) {
+        const buf = await match.arrayBuffer();
+        if (buf.byteLength >= 5 * 1024 * 1024) {
+          return new Uint8Array(buf);
+        }
+      }
+    } catch {
+      // fall through to IndexedDB
+    }
+  }
+  return idbReadProModel();
+}
+
+async function writeProModelToCache(bytes) {
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(PRO_CACHE_NAME);
+      await cache.put(
+        PRO_CACHE_KEY,
+        new Response(bytes, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': String(bytes.byteLength),
+          },
+        })
+      );
+      proCached = true;
+      return;
+    } catch (err) {
+      console.warn('[KataGo Worker] Cache API unavailable, falling back to IndexedDB:', err?.message || err);
+    }
+  }
+  try {
+    await idbWriteProModel(bytes);
     proCached = true;
   } catch (err) {
-    console.warn('[KataGo Worker] Failed to persist Pro model cache:', err?.message || err);
+    console.warn('[KataGo Worker] Failed to persist Pro model in IndexedDB:', err?.message || err);
   }
 }
 
 async function deleteProModelCache() {
-  if (typeof caches === 'undefined') {
-    proCached = false;
-    return;
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(PRO_CACHE_NAME);
+      await cache.delete(PRO_CACHE_KEY);
+    } catch {
+      // ignore
+    }
   }
-  try {
-    const cache = await caches.open(PRO_CACHE_NAME);
-    await cache.delete(PRO_CACHE_KEY);
-  } catch {
-    // ignore
-  }
+  await idbDeleteProModel();
   proCached = false;
 }
 
