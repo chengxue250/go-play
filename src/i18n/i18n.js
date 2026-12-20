@@ -255,7 +255,7 @@ const MESSAGES = {
     'vs.btnClearCache': '🗑️ Clear 19 MB cache',
     'vs.msgProReady': '👑 Pro Brain (kata1-b15c192) is active and cached offline! Ready for a serious challenge!',
     'vs.msgStdReady': '🧠 Switched back to lightweight Standard Brain (kata1-b10c128).',
-    'vs.msgProError': 'Could not download Pro Brain ({err}). Stayed safely on Standard Brain!',
+    'vs.msgProError': 'Could not load Pro Brain ({err}). Stayed safely on Standard Brain!',
     'vs.msgCacheCleared': '🗑️ Pro Brain cache cleared. Using built-in Standard Brain.',
 
     'vs.resDraw': '🤝 Draw Game!',
@@ -539,7 +539,7 @@ const MESSAGES = {
     'vs.btnClearCache': '🗑️ 清理 19 MB 缓存',
     'vs.msgProReady': '👑 Pro 职业强化大脑（kata1-b15c192）已就绪并离线缓存！准备迎接真正的宗师挑战吧！',
     'vs.msgStdReady': '🧠 已切换回轻快流畅的标准内置大脑（kata1-b10c128）。',
-    'vs.msgProError': 'Pro 强化大脑下载失败（{err}），已安全保留标准内置大脑继续对局！',
+    'vs.msgProError': 'Pro 强化大脑加载失败（{err}），已安全保留标准内置大脑继续对局！',
     'vs.msgCacheCleared': '🗑️ 已清理 Pro 大脑本地缓存，当前使用标准内置大脑。',
 
     'vs.resDraw': '🤝 和棋平局！',

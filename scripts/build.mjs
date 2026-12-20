@@ -45,8 +45,8 @@ const IS_CLOUDFLARE = process.argv.includes('--target=cloudflare');
 const ORT_DIST = path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist');
 const FULL_ORT_FILES = [
   'ort.webgpu.bundle.min.mjs',
-  'ort-wasm-simd-threaded.jsep.mjs',
-  'ort-wasm-simd-threaded.jsep.wasm',
+  'ort-wasm-simd-threaded.asyncify.mjs',
+  'ort-wasm-simd-threaded.asyncify.wasm',
   'ort-wasm-simd-threaded.mjs',
   'ort-wasm-simd-threaded.wasm',
 ];

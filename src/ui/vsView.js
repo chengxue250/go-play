@@ -779,7 +779,7 @@ export function renderVsView(root, ctx, params = {}) {
     applyMoveAndRender(x, y);
   }
 
-  function restartGame() {
+  function restartGame(opts = {}) {
     cancelPendingWork();
     sound.playClick();
     katagoClient.resetSearch();
@@ -792,6 +792,7 @@ export function renderVsView(root, ctx, params = {}) {
     refereeMood = isAiTurn() ? 'think' : 'happy';
     refereeMsg = buildTurnMessage(game, cfg);
     renderFrame();
+    if (opts.skipInitAndAi) return;
     if (isAiMode() && usesKataGo() && katagoStatus.state === 'idle') {
       katagoClient.init(cfg.aiModelTier || 'standard').catch(() => {});
     }
@@ -1156,8 +1157,12 @@ export function renderVsView(root, ctx, params = {}) {
         saveStore(store);
 
         showSetup = false;
-        if (opponentType === 'ai' && aiEngine === 'katago' && aiModelTier !== prevTier) {
-          restartGame();
+        const needBrainSwitch =
+          opponentType === 'ai' &&
+          aiEngine === 'katago' &&
+          (aiModelTier !== prevTier || katagoStatus.modelTier !== aiModelTier || katagoStatus.state !== 'ready');
+        if (needBrainSwitch) {
+          restartGame({ skipInitAndAi: true });
           handleBrainSwitch(aiModelTier);
         } else {
           restartGame();
