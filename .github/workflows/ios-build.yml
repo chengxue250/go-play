@@ -34,9 +34,15 @@ jobs:
       - name: Build offline web bundle & sync Capacitor iOS
         run: npm run build:ios
 
-      - name: Show Xcode version & resolve Swift packages
+      - name: Select latest Xcode 26+ & resolve Swift packages
         run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            echo "Selecting $XCODE_APP"
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
           xcodebuild -version
+          xcodebuild -showsdks | grep -iE "iphoneos|iphonesimulator" || true
           xcodebuild -resolvePackageDependencies \
             -project ios/App/App.xcodeproj \
             -scheme App
@@ -105,6 +111,16 @@ jobs:
         run: |
           npm ci
           npm run build:ios
+
+      - name: Select latest Xcode 26+ (iOS 26 SDK)
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            echo "Selecting $XCODE_APP"
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
 
       - name: Install Apple Distribution Certificate & Provisioning Profile
         env:
