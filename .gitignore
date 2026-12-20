@@ -4,5 +4,12 @@ ios/App/App/public/
 ios/App/build/
 ios/DerivedData/
 .apple-signing/
+appstore-screenshots/
+*.key
+*.csr
+*.p12
+*.p8
+*.cer
+*.mobileprovision
 .DS_Store
 *.log
