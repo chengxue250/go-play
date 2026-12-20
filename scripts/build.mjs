@@ -6,9 +6,36 @@
  *   node scripts/build.mjs --target=cloudflare -> Cloudflare Pages dist/ (all files < 25 MiB; WASM binaries loaded from pinned jsDelivr CDN, ONNX model & ORT JS hosted on Cloudflare Edge)
  */
 
+import { execSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+function getBuildVersion() {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return String(Date.now());
+  }
+}
+
+async function stampVersionInJsTree(dir, version) {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await stampVersionInJsTree(full, version);
+    } else if (entry.name.endsWith('.js')) {
+      let src = await fs.readFile(full, 'utf8');
+      const next = src
+        .replace(/(from\s+['"])(\.\.?\/[^'"]+?\.js)(['"])/g, `$1$2?v=${version}$3`)
+        .replace('./katagoWorker.js', `./katagoWorker.js?v=${version}`);
+      if (next !== src) {
+        await fs.writeFile(full, next, 'utf8');
+      }
+    }
+  }
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -114,6 +141,19 @@ async function main() {
     throw new Error('Failed to rewrite onnxruntime-web paths in dist/src/engine/katagoWorker.js');
   }
   await fs.writeFile(workerPath, rewritten, 'utf8');
+
+  // 3b. Stamp ?v=<git-hash> on index.html & relative JS imports to prevent stale GitHub Pages caches
+  const buildVer = getBuildVersion();
+  const distIndexPath = path.join(DIST, 'index.html');
+  const distIndexSrc = await fs.readFile(distIndexPath, 'utf8');
+  await fs.writeFile(
+    distIndexPath,
+    distIndexSrc
+      .replace('./styles/main.css', `./styles/main.css?v=${buildVer}`)
+      .replace('./src/main.js', `./src/main.js?v=${buildVer}`),
+    'utf8'
+  );
+  await stampVersionInJsTree(path.join(DIST, 'src'), buildVer);
 
   // 4. Target-specific static host metadata
   if (IS_CLOUDFLARE) {
