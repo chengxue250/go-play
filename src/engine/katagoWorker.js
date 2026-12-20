@@ -61,11 +61,14 @@ const searchCtx = new MctsSearchContext(800);
 let stopRequested = false;
 let busy = false;
 
-// Background pondering state
+// Background pondering & strict single-flight WebGPU serialization state
 let ponderActive = false;
 let ponderToken = 0;
 let ponderTimer = null;
-const MAX_PONDER_VISITS = 320;
+let ponderInFlight = null;
+let sessionRunChain = Promise.resolve();
+let opQueue = Promise.resolve();
+const MAX_PONDER_VISITS = 140;
 
 function openModelIdb() {
   return new Promise((resolve, reject) => {
@@ -363,21 +366,58 @@ async function evaluateNN(state) {
     await ensureInitialized(activeTier);
   }
   const enc = encodeKataGoV7(state);
-  const feeds = {
-    bin_inputs: new ort.Tensor('float32', enc.binInputs, enc.binShape),
-    global_inputs: new ort.Tensor('float32', enc.globalInputs, enc.globalShape),
-  };
-  const results = await session.run(feeds);
-  return decodeKataGoOutputs(
-    {
-      policy_board: results.policy_board.data,
-      policy_pass: results.policy_pass.data,
-      value_logits: results.value_logits.data,
-      score_raw: results.score_raw.data,
-      ownership: results.ownership.data,
-    },
-    state
-  );
+
+  // Strictly serialize every WebGPU/WASM session.run() call (ORT sessions are non-reentrant)
+  // and explicitly dispose all input/output tensors to prevent GPU VRAM exhaustion.
+  const runTask = sessionRunChain.then(async () => {
+    if (!session) {
+      throw new Error('KataGo session not initialized');
+    }
+    const binTensor = new ort.Tensor('float32', enc.binInputs, enc.binShape);
+    const globalTensor = new ort.Tensor('float32', enc.globalInputs, enc.globalShape);
+    let results = null;
+    try {
+      results = await session.run({
+        bin_inputs: binTensor,
+        global_inputs: globalTensor,
+      });
+      // Copy typed array data out before disposing ORT output tensors
+      const raw = {
+        policy_board: new Float32Array(results.policy_board.data),
+        policy_pass: new Float32Array(results.policy_pass.data),
+        value_logits: new Float32Array(results.value_logits.data),
+        score_raw: new Float32Array(results.score_raw.data),
+        ownership: new Float32Array(results.ownership.data),
+      };
+      return decodeKataGoOutputs(raw, state);
+    } finally {
+      try {
+        binTensor.dispose();
+      } catch {
+        // ignore
+      }
+      try {
+        globalTensor.dispose();
+      } catch {
+        // ignore
+      }
+      if (results) {
+        for (const tensor of Object.values(results)) {
+          try {
+            if (tensor && typeof tensor.dispose === 'function') {
+              tensor.dispose();
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  });
+
+  // Keep chain alive even if one call throws
+  sessionRunChain = runTask.catch(() => {});
+  return runTask;
 }
 
 function stopPondering() {
@@ -386,6 +426,22 @@ function stopPondering() {
   if (ponderTimer) {
     clearTimeout(ponderTimer);
     ponderTimer = null;
+  }
+}
+
+async function stopPonderingAndWait() {
+  stopPondering();
+  if (ponderInFlight) {
+    try {
+      await ponderInFlight;
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    await sessionRunChain;
+  } catch {
+    // ignore
   }
 }
 
@@ -398,21 +454,25 @@ function schedulePonderLoop(token) {
     return;
   }
 
-  ponderTimer = setTimeout(async () => {
+  ponderTimer = setTimeout(() => {
     ponderTimer = null;
     if (!ponderActive || token !== ponderToken || busy || !session || !searchCtx.root) {
       return;
     }
-    try {
-      await runOneSimulation(searchCtx.root, evaluateNN, searchCtx, 12, 1.25);
-    } catch {
-      ponderActive = false;
-      return;
-    }
-    if (ponderActive && token === ponderToken && !busy) {
-      schedulePonderLoop(token);
-    }
-  }, 18);
+    ponderInFlight = (async () => {
+      try {
+        await runOneSimulation(searchCtx.root, evaluateNN, searchCtx, 12, 1.25);
+      } catch {
+        ponderActive = false;
+      }
+    })();
+    ponderInFlight.finally(() => {
+      ponderInFlight = null;
+      if (ponderActive && token === ponderToken && !busy) {
+        schedulePonderLoop(token);
+      }
+    });
+  }, 35);
 }
 
 function startPondering(gameState) {
@@ -571,141 +631,151 @@ self.addEventListener('message', async (event) => {
     return;
   }
 
-  try {
-    if (msg.type === 'checkCache') {
-      proCached = await isProModelCached();
-      self.postMessage({
-        type: 'result',
-        id: msg.id,
-        data: { proCached, modelTier: activeTier, modelName: activeModelName },
-      });
-      return;
-    }
-
-    if (msg.type === 'clearProCache') {
-      stopPondering();
-      await deleteProModelCache();
-      let info = {
-        backend: activeBackend,
-        modelTier: activeTier,
-        modelName: activeModelName,
-        proCached: false,
-      };
-      if (activeTier === 'pro') {
-        busy = true;
-        try {
-          info = await loadTierSession('standard');
-        } finally {
-          busy = false;
+  // Queue all heavyweight operations sequentially so sessions/models never race
+  opQueue = opQueue
+    .catch(() => {})
+    .then(async () => {
+      try {
+        if (msg.type === 'checkCache') {
+          proCached = await isProModelCached();
+          self.postMessage({
+            type: 'result',
+            id: msg.id,
+            data: { proCached, modelTier: activeTier, modelName: activeModelName },
+          });
+          return;
         }
-      } else {
-        self.postMessage({ type: 'status', status: session ? 'ready' : 'idle', ...info });
-      }
-      self.postMessage({ type: 'result', id: msg.id, data: info });
-      return;
-    }
 
-    if (msg.type === 'init') {
-      stopPondering();
-      const targetTier = msg.modelTier || activeTier || 'standard';
-      const info = await ensureInitialized(targetTier);
-      self.postMessage({ type: 'result', id: msg.id, data: info });
-      return;
-    }
+        if (msg.type === 'clearProCache') {
+          await stopPonderingAndWait();
+          await deleteProModelCache();
+          let info = {
+            backend: activeBackend,
+            modelTier: activeTier,
+            modelName: activeModelName,
+            proCached: false,
+          };
+          if (activeTier === 'pro') {
+            busy = true;
+            try {
+              info = await loadTierSession('standard');
+            } finally {
+              busy = false;
+            }
+          } else {
+            self.postMessage({ type: 'status', status: session ? 'ready' : 'idle', ...info });
+          }
+          self.postMessage({ type: 'result', id: msg.id, data: info });
+          return;
+        }
 
-    if (msg.type === 'switchModel') {
-      stopPondering();
-      busy = true;
-      try {
-        const targetTier = msg.modelTier === 'pro' ? 'pro' : 'standard';
-        const info = await ensureInitialized(targetTier);
-        self.postMessage({ type: 'result', id: msg.id, data: info });
-      } finally {
-        busy = false;
-      }
-      return;
-    }
+        if (msg.type === 'init') {
+          await stopPonderingAndWait();
+          busy = true;
+          try {
+            const targetTier = msg.modelTier || activeTier || 'standard';
+            const info = await ensureInitialized(targetTier);
+            self.postMessage({ type: 'result', id: msg.id, data: info });
+          } finally {
+            busy = false;
+          }
+          return;
+        }
 
-    if (msg.type === 'selectMove') {
-      stopPondering();
-      stopRequested = false;
-      busy = true;
-      try {
-        const desiredTier = msg.modelTier || activeTier || 'standard';
-        await ensureInitialized(desiredTier);
-        const data = await selectMoveWithKataGo(
-          msg.gameState,
-          evaluateNN,
-          msg.difficulty || 'medium',
-          {
-            timeBudget: msg.timeBudget || 'balanced',
-            searchCtx,
-            shouldStop: () => stopRequested,
-            onProgress: (prog) => {
-              self.postMessage({
-                type: 'progress',
-                id: msg.id,
-                ...prog,
+        if (msg.type === 'switchModel') {
+          await stopPonderingAndWait();
+          busy = true;
+          try {
+            const targetTier = msg.modelTier === 'pro' ? 'pro' : 'standard';
+            const info = await ensureInitialized(targetTier);
+            self.postMessage({ type: 'result', id: msg.id, data: info });
+          } finally {
+            busy = false;
+          }
+          return;
+        }
+
+        if (msg.type === 'selectMove') {
+          await stopPonderingAndWait();
+          stopRequested = false;
+          busy = true;
+          try {
+            const desiredTier = msg.modelTier || activeTier || 'standard';
+            await ensureInitialized(desiredTier);
+            const data = await selectMoveWithKataGo(
+              msg.gameState,
+              evaluateNN,
+              msg.difficulty || 'medium',
+              {
+                timeBudget: msg.timeBudget || 'balanced',
+                searchCtx,
+                shouldStop: () => stopRequested,
+                onProgress: (prog) => {
+                  self.postMessage({
+                    type: 'progress',
+                    id: msg.id,
+                    ...prog,
+                    modelTier: activeTier,
+                    modelName: activeModelName,
+                  });
+                },
+              }
+            );
+            self.postMessage({
+              type: 'result',
+              id: msg.id,
+              data: {
+                ...data,
+                backend: activeBackend,
                 modelTier: activeTier,
                 modelName: activeModelName,
-              });
-            },
+                proCached,
+              },
+            });
+          } finally {
+            busy = false;
+            stopRequested = false;
           }
-        );
-        self.postMessage({
-          type: 'result',
-          id: msg.id,
-          data: {
-            ...data,
-            backend: activeBackend,
-            modelTier: activeTier,
-            modelName: activeModelName,
-            proCached,
-          },
-        });
-      } finally {
-        busy = false;
-        stopRequested = false;
-      }
-      // Auto-start polite background pondering after AI moves on master/hard!
-      if (msg.enablePonder && (msg.difficulty === 'master' || msg.difficulty === 'hard')) {
-        startPondering(null);
-      }
-      return;
-    }
+          // Auto-start polite serialized background pondering after AI moves on master/hard
+          if (msg.enablePonder && (msg.difficulty === 'master' || msg.difficulty === 'hard')) {
+            startPondering(null);
+          }
+          return;
+        }
 
-    if (msg.type === 'analyze') {
-      stopPondering();
-      busy = true;
-      try {
-        const desiredTier = msg.modelTier || activeTier || 'standard';
-        await ensureInitialized(desiredTier);
-        const data = await analyzePositionWithKataGo(
-          msg.gameState,
-          evaluateNN,
-          msg.visits || 1,
-          searchCtx
-        );
+        if (msg.type === 'analyze') {
+          await stopPonderingAndWait();
+          busy = true;
+          try {
+            const desiredTier = msg.modelTier || activeTier || 'standard';
+            await ensureInitialized(desiredTier);
+            const data = await analyzePositionWithKataGo(
+              msg.gameState,
+              evaluateNN,
+              msg.visits || 1,
+              searchCtx
+            );
+            self.postMessage({
+              type: 'result',
+              id: msg.id,
+              data: {
+                ...data,
+                backend: activeBackend,
+                modelTier: activeTier,
+                modelName: activeModelName,
+                proCached,
+              },
+            });
+          } finally {
+            busy = false;
+          }
+        }
+      } catch (err) {
         self.postMessage({
-          type: 'result',
+          type: 'error',
           id: msg.id,
-          data: {
-            ...data,
-            backend: activeBackend,
-            modelTier: activeTier,
-            modelName: activeModelName,
-            proCached,
-          },
+          error: err?.message || String(err),
         });
-      } finally {
-        busy = false;
       }
-    }
-  } catch (err) {
-    self.postMessage({
-      type: 'error',
-      id: msg.id,
-      error: err?.message || String(err),
     });
-  }
 });

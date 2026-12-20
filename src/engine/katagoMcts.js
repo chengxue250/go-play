@@ -618,16 +618,20 @@ export async function selectMoveWithKataGo(
   let lastProgressAt = t0;
   let newSimulations = 0;
 
-  // Run MCTS until hitting targetVisits OR (elapsed >= timeBudgetMs && visits >= minVisits) OR shouldStop()
+  // Run MCTS until hitting targetVisits OR timeBudgetMs OR shouldStop()
+  const hardTimeoutMs = budget.timeBudgetMs + 2500;
   while (root.visits < budget.targetVisits) {
     if (shouldStop && shouldStop() && root.visits >= 2) {
       break;
     }
     const elapsed = performance.now() - t0;
+    if (elapsed >= hardTimeoutMs && root.visits >= 2) {
+      break;
+    }
     if (
       (difficulty === 'master' || difficulty === 'hard') &&
       elapsed >= budget.timeBudgetMs &&
-      (root.visits >= budget.minVisits || newSimulations >= 6)
+      (root.visits >= budget.minVisits || newSimulations >= 4)
     ) {
       break;
     }

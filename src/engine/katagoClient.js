@@ -101,11 +101,45 @@ class KataGoClient {
     return this.worker;
   }
 
-  request(type, payload = {}) {
+  resetWorkerOnTimeout(reason) {
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        // ignore
+      }
+      this.worker = null;
+    }
+    this.emitStatus({ state: 'idle', message: reason });
+    for (const [, entry] of this.pending) {
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+    }
+    this.pending.clear();
+  }
+
+  request(type, payload = {}, timeoutMs = 0) {
     const worker = this.ensureWorker();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      let timer = null;
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (!this.pending.has(id)) return;
+          this.resetWorkerOnTimeout(`KataGo worker watchdog timeout (${Math.round(timeoutMs / 1000)}s)`);
+        }, timeoutMs);
+      }
+      this.pending.set(id, {
+        resolve: (val) => {
+          if (timer) clearTimeout(timer);
+          resolve(val);
+        },
+        reject: (err) => {
+          if (timer) clearTimeout(timer);
+          reject(err);
+        },
+        timer,
+      });
       worker.postMessage({ type, id, ...payload });
     });
   }
@@ -173,13 +207,21 @@ class KataGoClient {
   }
 
   async selectMove(game, difficulty = 'medium', options = {}) {
-    return this.request('selectMove', {
-      gameState: this.serializeGame(game),
-      difficulty,
-      timeBudget: options.timeBudget || 'balanced',
-      modelTier: options.modelTier || this.status.modelTier || 'standard',
-      enablePonder: options.enablePonder !== false,
-    });
+    const budgetMap = { fast: 1500, balanced: 3500, deep: 7000, extreme: 12000 };
+    const budgetMs = budgetMap[options.timeBudget || 'balanced'] || 3500;
+    const isColdStart = this.status.state !== 'ready';
+    const timeoutMs = (isColdStart ? 45000 : 20000) + budgetMs;
+    return this.request(
+      'selectMove',
+      {
+        gameState: this.serializeGame(game),
+        difficulty,
+        timeBudget: options.timeBudget || 'balanced',
+        modelTier: options.modelTier || this.status.modelTier || 'standard',
+        enablePonder: options.enablePonder !== false,
+      },
+      timeoutMs
+    );
   }
 
   async analyze(game, visits = 1, modelTier = null) {
